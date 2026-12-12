@@ -1,0 +1,54 @@
+---
+title: Product requirements
+owner: jonasotoaguilar
+sources:
+  - extensions/**
+  - lib/**
+  - package.json
+verified: 9a85942
+status: current
+---
+
+# Product requirements
+
+## Problem
+
+Working a task in its own checkout needed six things at once — create the worktree, open it, browse its files, comment on it,
+the ODD workflow that names it, and the agent's identity — and they shipped inside one large package with everything else.
+
+A plugin that wants rows or a section in Gentle Shell also had to carry its own copy of the shell API, which is 17,941 lines it
+does not own and cannot keep in step.
+
+## Users
+
+| User | Needs |
+| --- | --- |
+| Developer working a task | One worktree per task, and the tools to work inside it. |
+| Developer running several plugins | Switches that turn halves off without uninstalling anything. |
+| Plugin author | A published contract instead of a copied API. |
+
+## Goals
+
+1. Six features, seven entries, each loadable on its own (`extensions/*.ts`).
+2. No local copy of the shell API: the published `pi-gentle-shell-api` is the only path (`lib/extension-support/shell-contract.ts`).
+3. The `Tools` page keeps `Worktrees+` and `Comments+` exactly as they were.
+4. The ODD sidebar keeps its place after `agents`.
+5. A user who already has switches stored keeps them.
+
+## Non-goals
+
+- Rendering bash, chat, jobs or prompt cards: that is a different package.
+- CodeGraph, skills, issues, media and the settings panel: they are different packages.
+- Owning a core entry that wires every feature into one session.
+
+## Success measures
+
+TBD (owner: jonasotoaguilar). No number is invented here.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| The contract cannot express a host-page placement | Recorded in [known gaps](operations/known-gaps.md); the page falls to the end. |
+| The store path moved | Read-once compatibility, [ADR 0003](adr/0003-store-migration-read-once.md). |
+| The suite is not green | [known gaps](operations/known-gaps.md) names every failing family. |
