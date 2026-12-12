@@ -1,0 +1,42 @@
+{
+	"name": "pi-odd-workspace",
+	"version": "0.1.0",
+	"description": "Worktree, warp, files, comments, workflow and identity tools for Pi.",
+	"license": "MIT",
+	"private": false,
+	"engines": {
+		"node": "^22.19.0 || >=23.6.0"
+	},
+	"pi": {
+		"extensions": [
+			"./dist/extensions/*.mjs",
+			"./dist/extensions/*.js"
+		]
+	},
+	"files": [
+		"dist",
+		"assets",
+		"README.md"
+	],
+	"scripts": {
+		"test": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/no-todo-reporter.mjs --test-reporter-destination=stderr $(find tests \\( -name '*.test.js' -o -name '*.test.ts' -o -name '*.test.mts' \\) -not -path 'tests/shell-api/*')",
+		"typecheck": "tsc -p tsconfig.json",
+		"build": "node scripts/build-package.mjs",
+		"prepack": "node scripts/build-package.mjs",
+		"pack:check": "npm pack --dry-run"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.4",
+		"typescript": "^5.9.3"
+	},
+	"keywords": [
+		"pi-package",
+		"pi",
+		"extension",
+		"worktree",
+		"gentle-shell"
+	],
+	"dependencies": {
+		"pi-gentle-shell-api": "0.1.0"
+	}
+}
