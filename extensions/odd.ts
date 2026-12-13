@@ -35,8 +35,8 @@ import { filesSessionWorktreeRoots as sessionWorktreeRootsOf, filesTerminalRows 
 import { openExternalSuspended } from "../lib/extension-support/host-terminal.ts";
 import { libRequire, libRunner } from "../lib/extension-support/lib-seam.ts";
 import { oddAssociatedNames, oddSessionRecord, replaceOddAssociated, requestOddSessionRefresh, setOddSessionRefresh, startOddSession } from "../lib/extension-support/odd-session.ts";
-import { registerPiece } from "../lib/extension-support/process-slot.ts";
-import { sessionContext } from "../lib/extension-support/session-context.ts";
+import { registerPiece, runPieces } from "../lib/extension-support/process-slot.ts";
+import { sessionContext, setSessionContext } from "../lib/extension-support/session-context.ts";
 // The v2 shell API handle: the owner, the contract and the store are declared ONCE in
 // `lib/extension-support/shell-contract.ts`, and every entry reads the same handle from it. The
 // handle is a process-wide registry, so there is no publication to wait for: the rail registers on
@@ -1627,8 +1627,9 @@ function registerOddRail(pi: OddHost) {
 }
 
 // The two pieces this entry contributes, and the ids are stable so a `/reload` replaces its own
-// instead of doubling them. Neither ends a chain: a boundary restores or tears down state whose
-// position the core's own handler owns.
+// instead of doubling them. Neither ends a chain: a boundary restores or tears down state, and this
+// entry registers the ONE observation per event that runs them — there is no core entry to keep it
+// (ADR 0001).
 //
 // The `pi` is captured HERE, at registration, for the one thing a piece needs from the host: binding
 // the section again after a shutdown disposed it. The boundary runs the restore and the section's
@@ -1681,6 +1682,22 @@ function registerOddEntry(pi: OddHost) {
     registerOddCommand(pi);
     registerOddPieces(pi);
     if (typeof pi?.on !== "function") return;
+    // The two session boundaries this entry owns: a start restores this session's association and
+    // binds the rail, a shutdown drops both, so nothing of one session's ODDs is drawn for the next.
+    // The session boundary the rail, the issues rail and the modules page read their cwd and their
+    // notifier from (`lib/extension-support/session-context.ts`): ONE process-wide value, written by the
+    // entry that owns the boundary and cleared when the session ends.
+    pi.on("session_start", (event, ctx) => {
+      setSessionContext(ctx);
+      return runPieces("odd-worktree/odd/session_start", [event, ctx]);
+    });
+    pi.on("session_shutdown", (event, ctx) => {
+      try {
+        return runPieces("odd-worktree/odd/session_shutdown", [event, ctx]);
+      } finally {
+        setSessionContext(null);
+      }
+    });
     // The ODD documents THIS session wrote or edited. It observes `tool_result` on purpose: a write
     // that never landed is not a touch. Nothing here draws — the record is what the rail's section
     // reads — and nothing about it is gated by `Worktrees+`.

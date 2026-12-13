@@ -34,7 +34,7 @@ import { pathToFileURL } from "node:url";
 import { checkoutState, notGitRepositoryLine } from "../lib/extension-support/checkouts.ts";
 import { toolCwd } from "../lib/extension-support/context.ts";
 import { libRequire, libRunner } from "../lib/extension-support/lib-seam.ts";
-import { registerPiece } from "../lib/extension-support/process-slot.ts";
+import { registerPiece, runPieces } from "../lib/extension-support/process-slot.ts";
 // The v2 shell API handle: the owner, the contract and the store are declared ONCE in
 // `lib/extension-support/shell-contract.ts`, and every entry reads the same handle from it.
 import { shellApi } from "../lib/extension-support/shell-contract.ts";
@@ -3966,8 +3966,9 @@ async function warpSettleTick() {
 }
 
 // The two pieces this entry contributes, and the ids are stable so a `/reload` replaces its own
-// instead of doubling them. Neither ends a chain: the boundary and the teardown both mutate state the
-// core's own handler owns the position of.
+// instead of doubling them. Neither ends a chain: the boundary and the teardown both mutate state and
+// answer nothing. This entry registers the ONE observation per event that runs them — there is no core
+// entry to keep it (ADR 0001) — so the queue and the teardown are asked by the host that delivers them.
 function registerWarpPieces() {
   registerPiece("odd-worktree/warp/turn_end", {
     id: "warp-turn-boundary",
@@ -4014,6 +4015,10 @@ function registerWarpEntry(pi: WarpHost) {
     pi.on("tool_execution_end", (event) => warpNoteToolExecution(event, true));
     pi.on("agent_settled", () => warpSettleTick());
     registerWarpPieces();
+    // The moments this entry answers through its channel: the turn boundary that moves a queued warp,
+    // and the teardown that forgets a session's queued and in-flight work.
+    pi.on("turn_end", (event, ctx) => runPieces("odd-worktree/warp/turn_end", [event, ctx]));
+    pi.on("session_shutdown", (event, ctx) => runPieces("odd-worktree/warp/session_shutdown", [event, ctx]));
   } catch {
     // Whatever the host refused, every other entry of this package still loads.
   }

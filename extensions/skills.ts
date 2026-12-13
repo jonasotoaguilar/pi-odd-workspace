@@ -4,24 +4,24 @@
 // Pi loads each entry as an INDEPENDENT module instance, in `readdirSync` order, so no two entries
 // share in-memory module state and none may rely on having loaded first.
 //
-// It registers no `pi.on` of its own, and that is the contract. WHERE each observation sits is fixed:
-// the skill-read guard after the two worktree guards, and the `input` observation after every input
-// guard this package registers. A second entry cannot promise a position in Pi's discovery order, so
-// the core keeps ONE observation per event and runs the pieces registered here in priority order
-// (`lib/extension-support/process-slot.ts`); the first answer wins, exactly like a row of Pi handlers.
+// It owns the four observations its rules ride: ONE handler per host event, running the pieces it
+// registered in priority order (`lib/extension-support/process-slot.ts`), the first answer winning
+// exactly like a row of Pi handlers. There is no core entry to keep those observations (ADR 0001), and
+// a channel whose owner never runs it would register four rules nothing asks.
 //
-// The one thing this entry cannot own is the session the reminders live in: the teardown that ends it
-// is the core's single `session_shutdown` handler, so the machine of the current session sits in
-// `lib/extension-support/skill-trigger-session.ts`, behind a process slot both sides read. `Skills+`
-// gates the whole group, read ONCE at registration from the shell API's store: a change made on the
-// `Tools` page lands on the next load, and a store that cannot be read keeps the group out.
+// The session the reminders live in also stays here: the `session_shutdown` observation that ends it is
+// registered by this entry, so the machine of the current session sitting in
+// `lib/extension-support/skill-trigger-session.ts` behind a process slot is a seam for the readers,
+// never a second owner. `Skills+` gates the whole group, read ONCE at registration from the shell
+// API's store: a change made on the `Tools` page lands on the next load, and a store that cannot be
+// read keeps the group out.
 //
 // The switch is read from the v2 handle — `lib/extension-support/shell-contract.ts`, the one place
 // this package declares its owner, its contract and its store — and the entry imports nothing of
 // another entry: `Skills+` is its own gate, and the switch arrives through `lib/shared/modules.ts`.
 import { oddChildSession } from "../lib/extension-support/context.ts";
 import { libRequire } from "../lib/extension-support/lib-seam.ts";
-import { registerPiece } from "../lib/extension-support/process-slot.ts";
+import { registerPiece, runPieces } from "../lib/extension-support/process-slot.ts";
 // The v2 shell API handle: the owner, the contract and the store are declared ONCE in
 // `lib/extension-support/shell-contract.ts`, and every entry reads the same handle from it.
 import { shellApi } from "../lib/extension-support/shell-contract.ts";
@@ -99,7 +99,7 @@ function guardSkillReadBashCall(event: SkillToolEvent) {
 
 // The per-session state machine, ONE per session of the process. A `/reload`
 // compiles this entry again, so the factory below clears the slot and the next load starts empty;
-// `session_shutdown` — the core's one handler, which owns the teardown — clears it too, so a session
+// `session_shutdown` — this entry's own observation over the same slot — clears it too, so a session
 // switch (`/warp`, a resume, a fork) never carries one session's `notified` skills into the next,
 // and a remembered read belongs to the session that made it.
 
@@ -293,6 +293,13 @@ function registerSkillPieces(pi: SkillHost) {
   });
 }
 
+// The channel's own observation: ONE handler per host event, asking its pieces in priority order and
+// stopping at the first one that answers. A `tool_call` answer is the host's `{ block, reason }`; the
+// reminder channels answer nothing and every piece of them runs.
+function runSkillChannel<A extends unknown[]>(channel: string, args: A) {
+  return runPieces<A>(channel, args, (answer) => answer !== undefined && answer !== null);
+}
+
 export default function (pi: SkillHost) {
   // Nothing of this package registers without the v2 handle: a contract this build cannot declare
   // leaves nothing to contribute to, so nothing registers.
@@ -311,4 +318,16 @@ export default function (pi: SkillHost) {
   // not to this module: clearing it is what makes the next load start empty.
   skillTriggerSessionSlot().session = null;
   registerSkillPieces(pi);
+  if (typeof (pi as { on?: unknown }).on !== "function") return;
+  const host = pi as SkillHost & { on: (event: string, handler: (...args: unknown[]) => unknown) => void };
+  host.on("tool_call", (event, ctx) => runSkillChannel("odd-worktree/skills/tool_call", [event, ctx]));
+  host.on("before_agent_start", (event) => runSkillChannel("odd-worktree/skills/before_agent_start", [event]));
+  host.on("tool_result", (event, ctx) => runSkillChannel("odd-worktree/skills/tool_result", [event, ctx]));
+  host.on("input", (event) => runSkillChannel("odd-worktree/skills/input", [event]));
+  // The session boundary: the machine of an ended session is not the next session's. The slot is
+  // cleared here, where the machine was built, so a reload and a shutdown leave it the same empty
+  // value a fresh process starts with.
+  host.on("session_shutdown", () => {
+    skillTriggerSessionSlot().session = null;
+  });
 }

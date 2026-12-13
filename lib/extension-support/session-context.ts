@@ -1,14 +1,14 @@
 // The session context the panel reads belong to, behind ONE process-wide slot.
 //
 // The `ctx` of the most recent `session_start` is the checkout a read runs in and the notifier a
-// refusal speaks through: the issues rail reads its cwd and its `ui` from it, the ODD rail reads its
-// checkout from it, the CodeGraph card resolves its `cwd` through it on every paint, and the modules
-// page announces a switch change through it. The `session_start` handler writes it and the shutdown
-// clears it.
+// refusal speaks through: `/files` reads its checkout from it, the ODD rail reads its rows' one, and a
+// surface that reports to the human reads its `ui` from it. The `session_start` handler writes it and
+// the shutdown clears it.
 //
-// Pi loads every entry with its own module instances (jiti `moduleCache: false`), so a `let` in the
-// core is invisible to a reader another entry registers: it would render one checkout's rows under
-// the cwd of a session nobody remembered. `processSlot` makes it one per process.
+// Pi loads every entry with its own module instances (jiti `moduleCache: false`), so a `let` in one
+// entry is invisible to a reader another entry registers: it would render one checkout's rows under
+// the cwd of a session nobody remembered. `processSlot` makes it one per process, and the entry that
+// owns the session boundary (`extensions/odd.ts`) is the one that writes and clears it.
 //
 // Nothing here reaches `lib/`: this module is loaded OUTSIDE an entry's own import graph by the test
 // fixture, so a `libRequire` in here would be a SECOND lib-seam instance whose first read purges the
