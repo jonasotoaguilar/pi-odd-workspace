@@ -23,6 +23,8 @@ flowchart LR
         od["odd"]
         id["identity"]
         tl["tools"]
+        sk["skills"]
+        br["shell-bridge"]
         shared["lib/shared<br/>lib/extension-support<br/>lib/cards<br/>lib/files<br/>lib/odd<br/>lib/worktree"]
     end
     handle["shell-contract.ts<br/><i>one handle</i>"]
@@ -41,6 +43,7 @@ flowchart LR
 | --- | --- | --- |
 | `extensions/*.ts` | One feature each; gates on the handle, registers its pieces | `extensions/` |
 | `lib/extension-support` | Seams between entries: lib loading, process slots, host terminal | `lib/extension-support/` |
+| `shell-bridge.ts` | Loads the bridge so the host paints the registrations; no feature of its own | `extensions/shell-bridge.ts` |
 | `lib/shared` | Module switches, identity, comments prompt, diff and text helpers | `lib/shared/` |
 | `lib/cards` | Card frame, content and style for the plugin's own tool cards | `lib/cards/` |
 | `lib/worktree`, `lib/files`, `lib/odd` | The features' own models and views | same |

@@ -10,7 +10,7 @@ status: current
 
 # Tools page
 
-The `Tools` customize page this package owns. Two switches, `Worktrees+` and `Comments+`, each drawn as one `Off  On` line from two
+The `Tools` customize page this package owns. Three switches, `Worktrees+`, `Skills+` and `Comments+`, each drawn as one `Off  On` line from two
 rows that share a `choice.setting`.
 
 ```ts
@@ -22,14 +22,16 @@ api.rows.register({
 });
 ```
 
-`extensions/tools.ts` registers; `lib/shared/modules.ts` builds the rows and reads the switches. Every module is OFF until its
-stored value is exactly `true`, and a flip says so: `<switch> On · run /reload and start a new session to apply`.
+`extensions/tools.ts` registers; `lib/shared/modules.ts` builds the rows and reads the switches. Each module declares its own default
+(`defaultOn`): `Worktrees+` is On, `Skills+` and `Comments+` are Off. A stored boolean always wins; anything else falls back to the
+default. A flip says so: `<switch> On · run /reload and start a new session to apply`.
 
 ## What each switch gates
 
 | Switch | On | Off |
 | --- | --- | --- |
 | `Worktrees+` | `worktree_create`, `worktree_list`, `/warp`, and the guards that keep writes in a worktree | none of it |
+| `Skills+` | The skill read guard and the skill triggers | none of it |
 | `Comments+` | The `## Code comments` prompt block | no block |
 
 ## Limits

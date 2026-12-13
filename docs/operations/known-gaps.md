@@ -15,7 +15,7 @@ Stated plainly, because a green badge that hides them would be worse.
 
 ## The suite is not green
 
-`npm test` at this commit: 2125 tests, 2003 passing, 116 failing, 6 skipped. The failures are pre-existing and in two families:
+`npm test` at this commit: 2143 tests, 2023 passing, 114 failing, 6 skipped. The failures are pre-existing and in two families:
 
 | Family | What it does | Why it cannot pass here |
 | --- | --- | --- |

@@ -1,10 +1,10 @@
 # pi-odd-workspace
 
-Worktree, files, comments, ODD, identity and warp tools for [Pi](https://pi.dev), as seven independent extensions that talk to
-Gentle Shell through one published contract.
+Worktree, files, comments, skills, ODD, identity and warp tools for [Pi](https://pi.dev), as nine independent extensions that talk
+to Gentle Shell through one published contract.
 
 A worktree per task, open it, browse its files, comment on it, and the workflow that governs it — plus one `Tools` page that
-turns the halves on and off.
+turns the optional halves on and off.
 
 ## Install
 
@@ -23,7 +23,9 @@ Requires Node `^22.19.0 || >=23.6.0` and `pi-gentle-shell-api@0.1.0`, which ship
 | `/odd` | The ODD listing, with its own sidebar section placed after `agents`. |
 | `/identity` | Store the name the agent uses for itself; it rides the prompt. |
 | Comments | The inline-comment rules for the primary session and for a worker child. |
-| Tools page | `Worktrees+` and `Comments+`, each `Off`/`On`, contributed through the contract. |
+| Skills | The skill read guard and the skill triggers, behind `Skills+`. |
+| Tools page | `Worktrees+`, `Skills+` and `Comments+`, each `Off`/`On`, contributed through the contract. |
+| Shell bridge | The entry that makes Gentle Shell paint the Tools page and the ODD section. Without it they are registered but never drawn. |
 
 The `worktree_create` and `worktree_list` tools come with the `Worktrees+` half, and their cards follow the shell's own card style
 (`neon` or `float`).
@@ -31,7 +33,7 @@ The `worktree_create` and `worktree_list` tools come with the `Worktrees+` half,
 ## What it does not do
 
 - It draws no bash, chat, jobs or prompt cards: that design belongs to its own package.
-- It ships no CodeGraph, no skills, no issues, no media and no settings panel.
+- It ships no CodeGraph, no issues, no media and no settings panel.
 - The agent's answer is never rendered as a card.
 
 ## Documentation
