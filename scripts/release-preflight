@@ -27,7 +27,7 @@ repo_url=$(node -p "const r=require('./package.json').repository; typeof r==='st
 # so it must be pinned to an exact version — a range would let a publish reach a contract this build
 # never read — and it must be the only one.
 deps=$(node -p "JSON.stringify(require('./package.json').dependencies || {})")
-[[ "$deps" == '{"pi-gentle-shell-api":"0.1.0"}' ]] || fail "unexpected runtime dependencies: $deps"
+[[ "$deps" == '{"pi-gentle-shell-api":"0.3.0"}' ]] || fail "unexpected runtime dependencies: $deps"
 
 npm ci
 npm run typecheck

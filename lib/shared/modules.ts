@@ -13,7 +13,8 @@
 // stored `false` turns `Worktrees+` off, and `Skills+` and `Comments+` stay out until someone stores
 // `true` for them. A document that is missing, malformed or unreadable therefore leaves every module
 // on its default — `Worktrees+` On, the other two Off. The extension reads it ONCE, when it
-// registers: a change made on the `Tools` page lands on the next load, which is why a change says so.
+// registers: a change made on the `Tools` page lands on the next load, which is why every row
+// declares `requiresReload` and lets the bridge say it.
 //
 // The rows are a plain v2 row provider (`api.rows.register`): two consecutive rows sharing
 // one `choice.setting` make one `Off  On` line. Pure over the injected shell API and
@@ -123,12 +124,7 @@ function writeModule(api, key, on) {
   }
 }
 
-/** The one short line a change says: it lands on the next load, in a NEW session. */
-function restartNotice(setting, value) {
-  return `${setting} ${value} · run /reload and start a new session to apply`;
-}
-
-/** Why a module could not be turned On: its CLI is not on PATH. One short line, like the restart one. */
+/** Why a module could not be turned On: its CLI is not on PATH. One short line, like the reload one. */
 function cliNotice(setting, cli) {
   return `${setting} needs the ${cli} CLI on PATH · install it first`;
 }
@@ -139,10 +135,13 @@ function defaultHasCli(cli) {
 }
 
 /**
- * The row provider for the `Tools` page. `notify(text)` carries the restart notice to the
- * session's UI and `onChange(key, on)` is told after a switch was kept. A change to the
- * value a module already has writes nothing and says nothing, and a store that cannot write
- * says nothing either, so the notice is never promised for a change that was not kept.
+ * The row provider for the `Tools` page. `notify(text)` carries the one thing a switch itself has to
+ * say (a refused On, when its CLI is missing) to the session's UI, and `onChange(key, on)` is told
+ * after a switch was kept. A change to the value a module already has writes nothing and says
+ * nothing, and a store that cannot write says nothing either.
+ *
+ * Every row declares `requiresReload: true` — a change lands on the next load, in a new session — so
+ * the bridge, not this provider, shows the one reminder, once, after a value actually changed.
  *
  * `rows()` answers v2 rows: the page and its category come from the registration
  * (`api.rows.register`), so a row carries no `category` of its own.
@@ -188,6 +187,8 @@ function moduleRowsProvider({ api, notify, hasCodegraphCli, onChange }) {
               hint,
             },
             preview: () => ({ title: `Tools · ${setting}`, sample: on ? sample.on : sample.off }),
+            // The value applies on the next load; the bridge's own reminder says so, once.
+            requiresReload: true,
             action: async () => {
               if (readModules(api)[key] === on) return;
               if (on && needsCli !== undefined && !hasCli(needsCli)) {
@@ -195,7 +196,6 @@ function moduleRowsProvider({ api, notify, hasCodegraphCli, onChange }) {
                 return;
               }
               if (!writeModule(api, key, on)) return;
-              say(restartNotice(setting, value));
               await changed(key, on);
             },
           });
@@ -212,7 +212,6 @@ module.exports = {
   PROVIDER_ID,
   readModules,
   writeModule,
-  restartNotice,
   cliNotice,
   moduleRowsProvider,
 };

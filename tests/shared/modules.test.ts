@@ -1,8 +1,10 @@
 'use strict';
 // S1/S3 (modular-tools): the three module switches, `Worktrees+`, `Skills+` and `Comments+`. The
-// module reads and writes one persisted document through the shell API handle's store, builds the
-// `Tools` page's rows and says one short thing after a change. It is pure over the injected shell
-// API, so nothing here loads the extension.
+// module reads and writes one persisted document through the shell API handle's store and builds the
+// `Tools` page's rows. It is pure over the injected shell API, so nothing here loads the extension.
+//
+// A change lands on the next load, and the ROW says so (`requiresReload: true`): the bridge's own
+// reminder carries that sentence, so the plugin says nothing itself.
 //
 // Each module declares its own default and a stored value always wins: nothing stored leaves
 // `Worktrees+` On (the half the package is named after) and `Skills+` / `Comments+` Off, and a stored
@@ -174,7 +176,7 @@ describe('the Tools page rows', () => {
       await rows[5].action();
       assert.deepEqual(asked, [], 'a switch that needs no CLI never asks for one');
       assert.deepEqual(shellApi.files.get(OWNER).modules, { comments: true });
-      assert.deepEqual(notices, [modules.restartNotice('Comments+', 'On')]);
+      assert.deepEqual(notices, [], 'the plugin says nothing: the row asks the library for the reminder');
     }
   });
 
@@ -190,34 +192,42 @@ describe('the Tools page rows', () => {
     await rows[3].action();
     assert.deepEqual(asked, [], 'Skills+ needs no CLI');
     assert.deepEqual(shellApi.files.get(OWNER).modules, { skills: true });
-    assert.deepEqual(notices, [modules.restartNotice('Skills+', 'On')]);
+    assert.deepEqual(notices, []);
     await rows[2].action();
     assert.deepEqual(shellApi.files.get(OWNER).modules, { skills: false });
-    assert.deepEqual(notices, [modules.restartNotice('Skills+', 'On'), modules.restartNotice('Skills+', 'Off')]);
+    assert.deepEqual(notices, []);
   });
 
-  test('Enter persists first, then says one short thing about the restart', async () => {
+  test('every row asks the library for the reload reminder, because a change lands on the next load', () => {
+    for (const row of rowsOf(fakeShellApi())) {
+      assert.equal(row.requiresReload, true, `${row.choice.setting} ${row.choice.value}`);
+    }
+  });
+
+  test('Enter persists the new value and the plugin itself says nothing', async () => {
     // The store says Off, so choosing On is a change: with nothing stored the default is already On.
     const shellApi = fakeShellApi({ [OWNER]: { modules: { worktrees: false } } });
     const notices = [];
     const rows = rowsOf(shellApi, notices);
     await rows[1].action();
     assert.deepEqual(shellApi.files.get(OWNER).modules, { worktrees: true });
-    assert.equal(notices.length, 1);
-    assert.match(notices[0], /^Worktrees\+ On/);
-    assert.match(notices[0], /\/reload/);
-    assert.match(notices[0], /new session/);
-    assert.ok(notices[0].length < 100, `short: ${notices[0]}`);
+    // The bridge reads `requiresReload` off the row and reminds the user once; the row's action
+    // writes and stops, so the user reads ONE sentence, from ONE place.
+    assert.deepEqual(notices, [], 'no reload notice of its own');
     assert.equal(rows[1].choice.current(), true, 'the same page reads the new value');
   });
 
-  test('Off writes `false` and says the same one line', async () => {
+  test('Off writes `false` and says nothing either', async () => {
     const shellApi = fakeShellApi({ [OWNER]: { modules: { worktrees: true } } });
     const notices = [];
     const rows = rowsOf(shellApi, notices);
     await rows[0].action();
     assert.deepEqual(shellApi.files.get(OWNER).modules, { worktrees: false });
-    assert.deepEqual(notices, [modules.restartNotice('Worktrees+', 'Off')]);
+    assert.deepEqual(notices, []);
+  });
+
+  test('the plugin exports no restart sentence any more: the library owns it', () => {
+    assert.equal('restartNotice' in modules, false);
   });
 
   test('choosing the value it already has changes nothing and says nothing', async () => {
