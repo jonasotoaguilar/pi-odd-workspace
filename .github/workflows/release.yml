@@ -141,6 +141,12 @@ jobs:
       #
       # `--access public` is required for a scoped package; drop it only for an
       # unscoped one.
+      # `prepack` builds the tarball, and the build imports `typescript`: without the
+      # devDependencies the publish dies inside its own prepack. Only the tarball ships, so
+      # the installed tree never reaches the registry.
+      - name: Install devDependencies for the pack build
+        run: npm ci
+
       - name: Publish to npm
         run: |
           set -euo pipefail
