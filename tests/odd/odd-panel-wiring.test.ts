@@ -159,10 +159,21 @@ async function waitFor(predicate, label) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
+// The switches live in the v2 handle's own document, so a case that means "the module is Off" writes it
+// where that handle reads it: `<config home>/gentle-shell/<owner>.json`. An empty `values` is the store
+// of a user who never touched the `Tools` page, and it keeps a case from inheriting the previous one's.
+function storeModules(modules?: any) {
+  const dir = path.join(process.env.GENTLE_PI_CONFIG_HOME, 'gentle-shell');
+  fs.mkdirSync(dir, { recursive: true });
+  const values = modules === undefined ? {} : { modules: { ...modules } };
+  fs.writeFileSync(path.join(dir, 'pi-odd-workspace.json'), `${JSON.stringify({ schemaVersion: 1, values }, null, 2)}\n`);
+}
+
 // One extension load per test. `modules` is the shell API's own store document, so
 // `{ worktrees: false }` is exactly the Worktrees+ switch a host would have.
 let loads = 0;
 async function load(modules?: any) {
+  storeModules(modules);
   const shellApi = defaultShellApi();
   const document = modules === undefined ? undefined : { ...modules };
   shellApi.api.createStore = () => ({
