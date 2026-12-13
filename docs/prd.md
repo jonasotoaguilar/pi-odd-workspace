@@ -29,16 +29,16 @@ does not own and cannot keep in step.
 
 ## Goals
 
-1. Six features, seven entries, each loadable on its own (`extensions/*.ts`).
+1. Seven features and a bridge, nine entries, each loadable on its own (`extensions/*.ts`).
 2. No local copy of the shell API: the published `pi-gentle-shell-api` is the only path (`lib/extension-support/shell-contract.ts`).
-3. The `Tools` page keeps `Worktrees+` and `Comments+` exactly as they were.
+3. The `Tools` page has three switches. `Worktrees+` is On by default; `Skills+` and `Comments+` are Off by default, and a stored value always wins.
 4. The ODD sidebar keeps its place after `agents`.
 5. A user who already has switches stored keeps them.
 
 ## Non-goals
 
 - Rendering bash, chat, jobs or prompt cards: that is a different package.
-- CodeGraph, skills, issues, media and the settings panel: they are different packages.
+- CodeGraph, issues, media and the settings panel: they are different packages.
 - Owning a core entry that wires every feature into one session.
 
 ## Success measures

@@ -99,6 +99,9 @@ function stubOnce(source, needle, replacement) {
 function entryPoints() {
   const found = [];
   for (const entry of fs.readdirSync(EXTENSIONS_DIR, { withFileTypes: true })) {
+    // `shell-bridge.ts` is the host half (it arms the bridge that paints what the other entries register),
+    // not a feature: composing it would arm a bridge inside every test, and it has no function to rename.
+    if (entry.isFile() && entry.name === 'shell-bridge.ts') continue;
     if (entry.isFile() && entry.name.endsWith('.ts')) found.push(path.join(EXTENSIONS_DIR, entry.name));
     else if (entry.isDirectory()) {
       const index = path.join(EXTENSIONS_DIR, entry.name, 'index.ts');

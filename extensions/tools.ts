@@ -1,5 +1,5 @@
 import { shellApi } from "../lib/extension-support/shell-contract.ts";
-// The `Tools` page this package owns: the `Worktrees+` and `Comments+` switches.
+// The `Tools` page this package owns: the `Worktrees+`, `Skills+` and `Comments+` switches.
 //
 // The rows are contributed to the shell API's v2 registry (`api.rows.register`), on a page this entry
 // declares with them, so the page is not this package's private panel: a host reads the registry and
@@ -12,7 +12,7 @@ import { shellApi } from "../lib/extension-support/shell-contract.ts";
 // names the package or the owner twice.
 import { libRequire } from "../lib/extension-support/lib-seam.ts";
 
-/** The provider's page: the category a host paints the two switches under. */
+/** The provider's page: the category a host paints the three switches under. */
 const PAGE_ID = "tools";
 const PAGE_TITLE = "Tools";
 interface NotifyingPi {
@@ -47,6 +47,9 @@ export default function (pi: unknown) {
     api.rows.register({
       id: provider.id,
       page: { own: { id: PAGE_ID, title: PAGE_TITLE } },
+      // Between the host's `Sections` and `Keymaps` pages. Needs a library that accepts a host-page
+      // anchor (`after: { host }`); the 0.1.0 contract refuses it as `invalid-placement`.
+      categoryPlacement: { after: { host: "Sections" } },
       // A v2 provider is a FUNCTION the host calls once per build, never a list built once: every
       // field the host re-reads per paint (`label`, `preview`, `choice.current`) is a function on the
       // row, and the provider itself re-reads the switches from the store on each build.
@@ -54,6 +57,6 @@ export default function (pi: unknown) {
     });
   } catch {
     // The page is optional: a store that cannot be read or a contract that refuses the payload
-    // leaves the two switches where they were, off.
+    // leaves the three switches where they were.
   }
 }

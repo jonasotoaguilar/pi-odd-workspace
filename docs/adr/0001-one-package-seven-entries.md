@@ -25,6 +25,10 @@ session. Pi loads each entry as an independent module instance, so entries never
 We will ship one package with seven entries — `worktree`, `warp`, `files`, `comments`, `odd`, `identity`, `tools` — and **no core
 entry**. Shared behaviour lives in `lib/`, reached by a plain relative import; shared state, where needed, in a process slot.
 
+> **Update (2026-12-12):** the package now has nine entries — `skills` and `shell-bridge` joined the seven. `shell-bridge` is the
+> host half, not a feature: without an entry that loads `pi-gentle-shell-api/bridge`, nothing paints what the others register. It is
+> still not a core: it composes nothing.
+
 ## Alternatives considered
 
 | Option | Why not |

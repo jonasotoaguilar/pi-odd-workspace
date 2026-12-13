@@ -1,16 +1,19 @@
 'use strict';
 // The module switches: which of this package's optional halves a user
 // wants. `Worktrees+` is everything worktree (the prompt text, the two tools,
-// `/warp` and the worktree guards, the active-session guard included); `Comments+` is the
-// `## Code comments` prompt text of the primary session and of a `gentle-ai-worker` child.
+// `/warp` and the worktree guards, the active-session guard included); `Skills+` is the two
+// skill-read rules (the bash reader refusal and the whole-read rewrite of a skill's or an ODD's
+// Markdown) and the skill-trigger reminders behind them; `Comments+` is the `## Code comments`
+// prompt text of the primary session and of a `gentle-ai-worker` child.
 // Everything else — issues, cards, `/odd`, `/files` — is transversal and has no switch here.
 //
 // One persisted document, through the shell API handle's own store (`api.store`, the
-// `pi-odd-workspace` document): `modules` → `{ worktrees?: boolean, comments?: boolean }`.
-// Every module is OFF unless its stored value is exactly `true`: a missing, malformed or
-// unreadable document leaves both out until someone turns one on. The extension reads it ONCE,
-// when it registers: a change made on the `Tools` page lands on the next load, which is why a
-// change says so.
+// `pi-odd-workspace` document): `modules` → `{ worktrees?: boolean, skills?: boolean, comments?: boolean }`.
+// Each module declares its own DEFAULT (`defaultOn`), and a stored value always wins over it: a
+// stored `false` turns `Worktrees+` off, and `Skills+` and `Comments+` stay out until someone stores
+// `true` for them. A document that is missing, malformed or unreadable therefore leaves every module
+// on its default — `Worktrees+` On, the other two Off. The extension reads it ONCE, when it
+// registers: a change made on the `Tools` page lands on the next load, which is why a change says so.
 //
 // The rows are a plain v2 row provider (`api.rows.register`): two consecutive rows sharing
 // one `choice.setting` make one `Off  On` line. Pure over the injected shell API and
@@ -24,8 +27,9 @@ const CATEGORY = 'Tools';
 const PROVIDER_ID = 'tools';
 
 // The switches, in the order the page lists them. `setting` is the row name the shell API
-// validates (one to three plain words, no structural mark: `+` is allowed). Each one is OFF
-// until someone turns it on, and `needsCli` names the binary that switch requires.
+// validates (one to three plain words, no structural mark: `+` is allowed). `defaultOn` is the value
+// a module reads while the document holds nothing for it, and a stored boolean always wins over it;
+// `needsCli` names the binary that switch requires.
 //
 // `sample` is the read-only picture `/gentle:customize` draws under the line, one per value: what the
 // session wires with the module On and what it leaves out with it Off. Every row carries one, so a
@@ -33,6 +37,7 @@ const PROVIDER_ID = 'tools';
 interface ModuleSwitch {
   key: string;
   setting: string;
+  defaultOn: boolean;
   needsCli?: string;
   hint: string;
   sample: { on: string; off: string };
@@ -42,6 +47,9 @@ const MODULES: readonly ModuleSwitch[] = Object.freeze([
   Object.freeze({
     key: 'worktrees',
     setting: 'Worktrees+',
+    // On by default: this is the half the package is named after, and a user who never opens the
+    // `Tools` page gets it. A stored `false` is what turns it off.
+    defaultOn: true,
     hint: 'Worktree tools, /warp and the guards that keep edits in a worktree',
     sample: Object.freeze({
       on: 'On: worktree_create, worktree_list, /warp and the guards that keep every write in a worktree\napplies after /reload in a new session',
@@ -49,8 +57,19 @@ const MODULES: readonly ModuleSwitch[] = Object.freeze([
     }),
   }),
   Object.freeze({
+    key: 'skills',
+    setting: 'Skills+',
+    defaultOn: false,
+    hint: 'Reads the skills a task names in full and guards the skill files',
+    sample: Object.freeze({
+      on: 'On: a skill or ODD Markdown is read whole, and a bash cat/sed of a skill file is refused in favour of read\napplies after /reload in a new session',
+      off: 'Off: skill and ODD files are read as the model asks, and bash readers are left alone\napplies after /reload in a new session',
+    }),
+  }),
+  Object.freeze({
     key: 'comments',
     setting: 'Comments+',
+    defaultOn: false,
     hint: 'Adds the two comment rules to the primary session and to gentle-ai-worker',
     sample: Object.freeze({
       on: 'On: the two `## Code comments` rules ride the system prompt of the primary session and of a gentle-ai-worker child\napplies after /reload in a new session',
@@ -77,7 +96,7 @@ function storedDocument(store) {
   return stored !== null && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
 }
 
-/** `{ worktrees, comments }`: ON only when the stored value is exactly `true`. Never throws. */
+/** `{ worktrees, skills, comments }`: the stored boolean when there is one, else the module's default. Never throws. */
 function readModules(api) {
   const state = {};
   let stored = {};
@@ -87,7 +106,7 @@ function readModules(api) {
   } catch {
     stored = {};
   }
-  for (const { key } of MODULES) state[key] = stored[key] === true;
+  for (const { key, defaultOn } of MODULES) state[key] = typeof stored[key] === 'boolean' ? stored[key] : defaultOn;
   return state;
 }
 
