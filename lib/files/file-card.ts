@@ -674,7 +674,7 @@ function fileCallRows(tool, args, context, paint, metrics, width) {
   const failed = ctx.isError === true;
   const tone = cardTone(failed, pending);
   // A running or failed call offers no expand affordance: there is nothing settled
-  // behind it to reveal, exactly as the bash and CodeGraph cards decide.
+  // behind it to reveal: a row that is still running has nothing settled to show.
   const hint = pending || failed ? undefined : expandHint(ctx, expanded);
   const card = {
     glyph: heading.glyph,
@@ -993,7 +993,7 @@ module.exports = {
   fileResultText,
   // The host's own drawing, for the halves this package hands back while its switch is
   // off: the box it wraps a default-shell row in, and the fallback text it draws for a
-  // tool with no renderer of its own (`lib/cards/jobs-card.ts`, `lib/codegraph/codegraph-card.ts`).
+  // tool with no renderer of its own.
   hostCallFallbackText,
   hostFallbackRows,
   hostResultFallbackText,

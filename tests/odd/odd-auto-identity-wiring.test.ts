@@ -12,12 +12,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { SHELL_SLOT, loadExtension } = require('../fixtures/load-extension.ts');
+const { loadExtension } = require('../fixtures/load-extension.ts');
 
 const scratch = [];
 after(() => {
   for (const dir of scratch) fs.rmSync(dir, { recursive: true, force: true });
-  delete globalThis[SHELL_SLOT];
 });
 
 function git(cwd, args) {

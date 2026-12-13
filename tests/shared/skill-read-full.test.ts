@@ -1,8 +1,8 @@
 'use strict';
 // S1-S5 (skill-read-full): a skill's or an ODD's Markdown is read whole, the decision the
 // extension's `tool_call` handler makes is a mutation of the host's own input, and the rule
-// follows the `Skills+` module switch — OFF by default, so every case that expects the rule
-// publishes `{ skills: true }` first.
+// follows the `Skills+` module switch — OFF by default, so every case that expects the rule stores
+// `{ skills: true }` in the handle's own document first.
 //
 // The pure half is exercised directly; the wiring half loads the extension and drives
 // the registered handlers with the event the host sends, which is the only way to prove
@@ -12,24 +12,16 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 
 const { isArtifactMarkdown, keepArtifactReadWhole } = require('../../lib/shared/artifact-read-full.ts');
-const { SHELL_SLOT, defaultShellApi, loadExtension } = require('../fixtures/load-extension.ts');
+const { loadExtension, setModuleSwitches } = require('../fixtures/load-extension.ts');
 
-// S5: the module switch is read from the shell API's own store when the extension registers, so a
-// suite that turns `Worktrees+` off publishes the document first and restores the slot after.
-const savedShellApi = globalThis[SHELL_SLOT];
+// S5: the module switch is read from the handle's own store when the extension registers, so a suite
+// that wants `Skills+` on stores that document first and this load reads it.
 async function loadWithModules(modules) {
-  const shellApi = defaultShellApi();
-  shellApi.api.createStore = () => ({
-    get: (key, fallback) => (key === 'modules' && modules !== undefined ? modules : fallback),
-    set: () => {},
-    delete: () => {},
-  });
-  globalThis[SHELL_SLOT] = shellApi.api;
+  setModuleSwitches(modules === undefined ? null : modules);
   try {
     return await loadExtension({});
   } finally {
-    if (savedShellApi === undefined) delete globalThis[SHELL_SLOT];
-    else globalThis[SHELL_SLOT] = savedShellApi;
+    setModuleSwitches(undefined);
   }
 }
 

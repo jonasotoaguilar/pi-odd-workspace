@@ -2,13 +2,12 @@
 //
 // Pi's text measurement (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) belongs to
 // `@earendil-works/pi-tui`, resolved at run time and never imported at load: this package ships no
-// node_modules, and a host without the package gets PLAIN TEXT cards, never a failed load. Suites
-// replace the measurement with `setWorktreeToolCardMetrics`, which the core extension exports.
+// node_modules, and a host without the package gets PLAIN TEXT cards, never a failed load. A suite
+// replaces the measurement with `setCardMetricsOverride`, on this module's own process slot.
 //
-// The readers are spread over several entries — the worktree tool cards, the file card, the message
-// cards, the jobs card, the CodeGraph card, the image card and the CodeGraph session — and Pi loads
-// every entry with its own module instances (jiti `moduleCache: false`), so the module variables that
-// held it were one measurement per ENTRY. `processSlot` makes it one per process.
+// The readers are spread over several entries — the worktree tool cards and the file card among them
+// — and Pi loads every entry with its own module instances (jiti `moduleCache: false`), so a module
+// variable would be one measurement per ENTRY. `processSlot` makes it one per process.
 //
 // Nothing here reaches `lib/`: this module is loaded OUTSIDE an entry's own import graph by the test
 // fixture, so a `libRequire` in here would be a SECOND lib-seam instance whose first read purges the

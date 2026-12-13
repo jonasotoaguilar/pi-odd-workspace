@@ -43,10 +43,9 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const {
-  SHELL_SLOT,
   LIB_DIR,
-  defaultShellApi,
   loadExtension,
+  setModuleSwitches,
   stubbedSource,
   withGhPath,
 } = require('../fixtures/load-extension.ts');
@@ -58,25 +57,10 @@ const CWD = '/odd-session-wiring/checkout';
 const ENTRY_TYPE = 'odd-worktree.odd-touch';
 const TASKS = path.join(CWD, 'odd', 'tasks');
 
-const savedShellApi = globalThis[SHELL_SLOT];
-afterEach(() => {
-  if (savedShellApi === undefined) delete globalThis[SHELL_SLOT];
-  else globalThis[SHELL_SLOT] = savedShellApi;
-});
-
-// A shell API whose `modules` document is the one handed in (everything else on), which is
-// how the Tools page turns `Worktrees+` off; `undefined` keeps the default document.
+// The `modules` document the next load reads (the handle's own store, which is how the Tools page
+// turns `Worktrees+` off); `undefined` keeps the fixture's default, and `null` stores none at all.
 function publishShellApi(modules) {
-  const shellApi = defaultShellApi();
-  if (modules !== undefined) {
-    shellApi.api.createStore = () => ({
-      get: (key, fallback) => (key === 'modules' ? modules : fallback),
-      set: () => {},
-      delete: () => {},
-    });
-  }
-  globalThis[SHELL_SLOT] = shellApi.api;
-  return shellApi;
+  setModuleSwitches(modules);
 }
 
 // The extension's own module namespace, which the shared fixture's loader does not
@@ -441,10 +425,13 @@ describe('the module switch and the neighbouring observations', () => {
   // registered surface uses.
   test('only the existing worktree observations stay behind the switch: the touch one does not', async () => {
     await presentGh(async () => {
-      publishShellApi(undefined);
+      // Both loads carry the SAME skills half, so the only difference the counts below can show is
+      // `Worktrees+`'s.
+      publishShellApi({ skills: true });
       const on = await loadExtension({});
-      publishShellApi({ codegraph: true, worktrees: false, skills: true });
+      publishShellApi({ worktrees: false, skills: true });
       const off = await loadExtension({});
+      publishShellApi(undefined);
       const onToolResult = handlersOf(on, 'tool_result').length;
       const offToolResult = handlersOf(off, 'tool_result').length;
       // The ODD touch and issues observers do not depend on Worktrees+.
@@ -461,10 +448,12 @@ describe('the module switch and the neighbouring observations', () => {
     await presentGh(async () => {
       // All three halves on: `Skills+` is OFF by default, so its two read rules would not be
       // registered and this case is about a guard-free write with the whole package present.
-      publishShellApi({ skills: true, worktrees: true, codegraph: true });
+      publishShellApi({ skills: true, worktrees: true });
       const loaded = await loadModule();
       const results = await fire(loaded, 'tool_call', writeEvent(), ctxOf());
-      assert.ok(results.length >= 3, 'the observations are all still there');
+      // ONE observation per owning entry: the worktree guards' and the two skill read rules', which is
+      // every `tool_call` this package registers.
+      assert.equal(results.length, 2, 'the observations are all still there');
       // ...and the two worktree refusals ride the first of them: one observation per event is the
       // core's contract, and both pieces are on it, the command refusal before the write one.
       assert.deepEqual(

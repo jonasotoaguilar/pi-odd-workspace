@@ -111,7 +111,7 @@ describe('the Tools page rows', () => {
   const rowsOf = (shellApi, notices = [], cli = true) => modules.moduleRowsProvider({
     api: shellApi.api,
     notify: (text) => notices.push(text),
-    hasCodegraphCli: () => cli,
+    hasCli: () => cli,
   }).rows({});
 
   test('every value carries a preview with its own sample, so the menu never says "No read-only sample"', () => {
@@ -170,7 +170,7 @@ describe('the Tools page rows', () => {
       const rows = modules.moduleRowsProvider({
         api: shellApi.api,
         notify: (text) => notices.push(text),
-        hasCodegraphCli: () => { asked.push(true); return cli; },
+        hasCli: () => { asked.push(true); return cli; },
       }).rows({});
       assert.equal(rows.at(-1).choice.setting, 'Comments+');
       await rows[5].action();
@@ -187,7 +187,7 @@ describe('the Tools page rows', () => {
     const rows = modules.moduleRowsProvider({
       api: shellApi.api,
       notify: (text) => notices.push(text),
-      hasCodegraphCli: () => { asked.push(true); return false; },
+      hasCli: () => { asked.push(true); return false; },
     }).rows({});
     await rows[3].action();
     assert.deepEqual(asked, [], 'Skills+ needs no CLI');

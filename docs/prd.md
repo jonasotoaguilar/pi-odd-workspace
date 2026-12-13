@@ -33,7 +33,8 @@ does not own and cannot keep in step.
 2. No local copy of the shell API: the published `pi-gentle-shell-api` is the only path (`lib/extension-support/shell-contract.ts`).
 3. The `Tools` page has three switches. `Worktrees+` is On by default; `Skills+` and `Comments+` are Off by default, and a stored value always wins.
 4. The ODD sidebar keeps its place after `agents`.
-5. A user who already has switches stored keeps them.
+5. One store document, the contract's own: the retired bridge's `gentle-shell-bridge/odd-worktree.json` is not read, and a user
+   upgrading from it re-picks their switches (see [ADR 0003](adr/0003-store-migration-read-once.md)).
 
 ## Non-goals
 

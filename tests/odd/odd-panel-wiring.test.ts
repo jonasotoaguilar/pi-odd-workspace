@@ -27,9 +27,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const {
-  SHELL_SLOT,
   LIB_DIR,
-  defaultShellApi,
   stubbedSource,
   withGhPath,
 } = require('../fixtures/load-extension.ts');
@@ -174,14 +172,6 @@ function storeModules(modules?: any) {
 let loads = 0;
 async function load(modules?: any) {
   storeModules(modules);
-  const shellApi = defaultShellApi();
-  const document = modules === undefined ? undefined : { ...modules };
-  shellApi.api.createStore = () => ({
-    get: (key, fallback) => (key === 'modules' && document !== undefined ? document : fallback),
-    set: () => {},
-    delete: () => {},
-  });
-  globalThis[SHELL_SLOT] = shellApi.api;
   return withGhPath('present', async () => {
     process.env.GENTLE_WORKTREE_LIB_DIR = LIB_DIR;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'odd-panel-ext-'));

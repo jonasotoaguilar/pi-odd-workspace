@@ -16,11 +16,11 @@
 // `checkoutSessionGuard` takes `Worktrees+` as `moduleOn`, the reading THIS load made, because a lib
 // module cannot see the core's module map, and a caller that omits it fails closed on the guard.
 //
-// WHERE the refusals SIT is the core's, and that is the contract: Pi loads entries in `readdirSync`
-// order, so a `tool_call` observation of this file's own could not promise to refuse before the
-// skills rules or the CodeGraph join. The two guards arrive as pieces on
+// WHERE the refusals SIT is this entry's own: the two guards arrive as pieces on
 // `odd-worktree/worktree/tool_call` (`lib/extension-support/process-slot.ts`), in the order the
-// monolith registered them, and the core keeps ONE observation that asks them first of everything.
+// monolith registered them, and the ONE `tool_call` observation this entry registers runs them in
+// that order. There is no core entry to keep that observation (ADR 0001), and a channel whose owner
+// never runs it would register two rules nothing asks.
 import { Type } from "@earendil-works/pi-ai";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { createRequire } from "node:module";
@@ -30,11 +30,11 @@ import { resolveCardMetrics } from "../lib/extension-support/card-metrics.ts";
 import { isLiveGitRecord } from "../lib/extension-support/checkouts.ts";
 import { oddChildSession, toolCwd } from "../lib/extension-support/context.ts";
 import { libRequire, libRunner } from "../lib/extension-support/lib-seam.ts";
-import { registerPiece } from "../lib/extension-support/process-slot.ts";
+import { registerPiece, runPieces } from "../lib/extension-support/process-slot.ts";
 // The v2 shell API handle: the owner, the contract and the store are declared ONCE in
 // `lib/extension-support/shell-contract.ts`, and every entry reads the same handle from it.
 import { shellApi } from "../lib/extension-support/shell-contract.ts";
-import { beginStartupTask, startupTaskLive, trackStartupTask } from "../lib/extension-support/startup-tasks.ts";
+import { awaitPendingStartupTasks, beginStartupTask, startupTaskLive, trackStartupTask } from "../lib/extension-support/startup-tasks.ts";
 import { memoizedDefaultBranch, memoizedRepoIdentity } from "../lib/extension-support/worktree-git-caches.ts";
 
 const worktreeRequire = createRequire(import.meta.url);
@@ -330,8 +330,8 @@ function guardWorktreeWriteCall(event: WorktreeToolEvent, ctx: WorktreeCallConte
 // `renderResult` on a ToolDefinition registered through `defineTool` + `pi.registerTool`
 // (@earendil-works/pi-coding-agent `dist/core/extensions/types.d.ts`), and the measurement those
 // cards need sits on the process-wide slot `lib/extension-support/card-metrics.ts`: the file card,
-// the message cards, the jobs, image and CodeGraph cards ask for the SAME measurement from entries of
-// their own, and a module variable here would be one measurement per entry.
+// other cards ask for the SAME measurement, and a module variable here would be one measurement per
+// entry.
 let worktreeToolCardsCache: WorktreeToolCardsCache | undefined;
 
 function loadRuntimeWorktreeEntryCardMetrics(): WorktreeCardMetrics | null {
@@ -595,10 +595,10 @@ async function runStartupDiscovery(cwd: string | undefined, epoch: number) {
   }
 }
 
-// The two refusals as the core's ONE `tool_call` observation runs them: the command refusal first, so
-// a call that would break both shows the command sentence, exactly like the two registrations the
-// monolith handed the host in that order. The ids are stable, so a `/reload` replaces its own pieces
-// instead of doubling them.
+// The two refusals as the ONE `tool_call` observation this entry registers runs them: the command
+// refusal first, so a call that would break both shows the command sentence, exactly like the two
+// registrations the monolith handed the host in that order. The ids are stable, so a `/reload`
+// replaces its own pieces instead of doubling them.
 function registerWorktreePieces() {
   registerPiece('odd-worktree/worktree/tool_call', {
     id: 'worktree-bash-guard',
@@ -610,6 +610,30 @@ function registerWorktreePieces() {
     priority: 20,
     run: (event: WorktreeToolEvent, ctx: WorktreeCallContext) => guardWorktreeWriteCall(event, ctx),
   });
+}
+
+// The channel's own observation: ONE `tool_call` handler that asks the two refusals in priority
+// order and stops at the first one that refuses. A piece that answers nothing lets the next one judge
+// the same call, so the write refusal is reached exactly when the command refusal passed, and the
+// answer is the host's own `{ block: true, reason }`.
+function guardWorktreeCall(event: WorktreeToolEvent, ctx: WorktreeCallContext) {
+  return runPieces(
+    'odd-worktree/worktree/tool_call',
+    [event, ctx],
+    (answer) => answer !== undefined && answer !== null,
+  );
+}
+
+// The ODD worktrees rules: prose on disk, appended to the orchestrator's prompt while `Worktrees+` is
+// on. The block is `lib/odd/odd-worktrees-prompt.ts`'s — the `ODD_WORKTREE_PROMPT=0` escape, the child
+// and named-agent refusals and the section's own marker all live there — so this handler decides
+// nothing and only hands the block over.
+function appendWorktreePromptBlock(event: unknown) {
+  try {
+    libRequire('odd-worktrees-prompt.js').appendOddWorktreesSection(event);
+  } catch {
+    // The prompt block is best effort: it never breaks session start.
+  }
 }
 
 // The two fronts in `lib/worktree/`, as the module surface reaches them: a suite reads these off the
@@ -641,6 +665,12 @@ function registerWorktreeEntry(pi: WorktreeHost) {
     pi.registerTool(worktreeCreateTool);
     pi.registerTool(worktreeListTool);
     registerWorktreePieces();
+    // The two refusals run behind ONE observation of this entry's own: the channel has an owner, and
+    // the host is handed the handler that asks it.
+    pi.on("tool_call", (event, ctx) => guardWorktreeCall(event as WorktreeToolEvent, ctx as WorktreeCallContext));
+    // `Worktrees+` owns the ODD worktrees rules, so the block registers with the module and leaves
+    // with it.
+    pi.on("before_agent_start", (event) => appendWorktreePromptBlock(event));
     // The live-checkout scan is DISPATCHED and never awaited: its only product is a cache nothing
     // reads — every warp lists fresh before acting — so the host's `session_start` must not pay a git
     // read for it. The task is still TRACKED on the startup-tasks slot, so a shutdown drops its answer
@@ -679,7 +709,8 @@ export default function (pi: WorktreeHost) {
 export { executeWorktreeCreate, executePortedWorktreeCreate, executePortedWorktreeList, executeWorktreeClose, scanLiveCheckouts, runStartupDiscovery };
 
 // The surface the suites read off the composed package, which this entry now owns: the two file
-// loaders, the card measurement seam and the lib seam itself. The core entry that used to
-// re-export them is not part of this package.
+// loaders, the card measurement seam, the lib seam itself and the barrier over the startup task this
+// entry dispatches. The core entry that used to re-export them is not part of this package.
 export { setFilesTuiLoader, setFilesAgentLoader } from "../lib/extension-support/files-seams.ts";
 export { libModule } from "../lib/extension-support/lib-seam.ts";
+export { awaitPendingStartupTasks };

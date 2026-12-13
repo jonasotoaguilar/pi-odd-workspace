@@ -35,22 +35,11 @@ process.on('exit', () => {
 const LIB_DIR = path.resolve(__dirname, '../../lib');
 const EXTENSIONS_DIR = path.resolve(__dirname, '../../extensions');
 const SRC = path.resolve(EXTENSIONS_DIR, 'worktree.ts');
-// The shell API's real slot, read here the way the extension and its own suites read
-// it: the one published object, never an import.
-const SHELL_SLOT = Symbol.for('odd-worktree/shell-api/v1');
-
-// The native CodeGraph tool names the package registers. `expectedAgentTools(base)` is `base` plus those
-// five, sorted, exactly when the CodeGraph CLI resolves on this process's PATH — the same probe the extension's own
-// registration gate and `settleInstall` below use — and `base` (sorted) otherwise. Every suite that asserts a literal
-// tool list reads it from here, so none of them can drift from that gate: the list is the package's own tools with the
-// CLI absent, and the same list plus the five native ones with it installed.
-const NATIVE_TOOL_NAMES = Object.freeze(['explore_code', 'symbol_search', 'callers_of', 'impact_of', 'changed_tests', 'run_tests']);
-
+// The tool names a load registers, on top of what a suite names: this package ships its OWN tools only
+// — no CodeGraph, no image or video tool, no settings panel — so the answer is the base list the suite
+// hands in. The helper stays so a future native tool has one place to be added.
 function expectedAgentTools(base) {
-  const names = Array.isArray(base) ? [...base] : [];
-  const hasCli = require('../../lib/shared/which-command.ts').whichCommand('codegraph', { env: process.env }) !== null;
-  if (hasCli) names.push(...NATIVE_TOOL_NAMES);
-  return names.sort();
+  return (Array.isArray(base) ? [...base] : []).sort();
 }
 
 const TYPE_STUB = [
@@ -64,28 +53,12 @@ const TYPE_STUB = [
   '};',
 ].join('\n');
 
-// An entry statically imports the shell API from
-// `../lib/shell-api/extension.ts` — odd-worktree's own code, which publishes the API slot at
-// module load and arms the shell surfaces. A plain-JS suite may import neither a `.ts` file nor
-// its TypeScript graph, so that import is stubbed here exactly like the Pi package imports:
-// the scratch `.mts` gets a no-op factory and the slot is whatever the fixture publishes (see
-// `installDefaultShellApi`).
-const SHELL_API_IMPORT = 'import shellApiExtension from "../lib/shell-api/extension.ts";';
-const SHELL_API_STUB = 'const shellApiExtension = () => {};';
-
 // Every import this plain-JS copy cannot carry, as the exact text an entry writes and the stub it
 // gets instead. An entry declares only what it uses — an entry that imports none of these is
 // stubbed for none of them and must not fail for it.
 const IMPORTS_TO_STUB = [
   ['import { Type } from "@earendil-works/pi-ai";', TYPE_STUB],
   ['import { defineTool } from "@earendil-works/pi-coding-agent";', 'const defineTool = (def) => def;'],
-  [SHELL_API_IMPORT, SHELL_API_STUB],
-  // An entry that gates on the published slot imports the shell API's own
-  // `lib/shell-api/api.ts` for the ONE thing that import does at module load — publish the object, so
-  // the gate answers the same way whatever order the host picked. A plain-JS suite cannot import a
-  // `.ts` graph, and the fixture publishes the slot itself unless a suite opted out
-  // (`installDefaultShellApi`), so the import is dropped here exactly like `extension.ts` above.
-  ['import "../lib/shell-api/api.ts";', ''],
 ];
 
 function stubOnce(source, needle, replacement) {
@@ -317,105 +290,92 @@ function keepFirstDeclaration(text, declaration) {
   return text.slice(0, first + declaration.length) + rest;
 }
 
-// The shell API is NATIVE (`lib/shell-api/`, stubbed out of this plain-JS copy), so a host double that
-// publishes nothing on the slot gets an extension that registers NOTHING — every suite here would then
-// be asserting nothing. The fake host therefore HAS the shell API:
-// `defaultShellApi()` is the published object with the schema and version the code validates
-// and the members the surfaces this package contributes actually use — the rail's
-// `registerSection`, the `Cards` rows' `registerRows`, the design's `registerToolDesign`, the
-// picker's keymap action and palette row, and the store. Nothing here weakens
-// `issuesSidebarShellApi()`'s slot check: the object is a real enough shell API, not a thin one.
-//
-// `loadExtension(pi, { shellApi: false })` is the opt-out for a suite that must
-// prove the absent-or-incompatible case: it publishes nothing and touches no slot, so the
-// test itself decides what is on it.
-// The v2 handle the package declares: where the store every entry reads its switches from lives.
-const shellContract = () => require('../../lib/extension-support/shell-contract.ts');
+/**
+ * The `modules` document a suite wants, or `undefined` for the fixture's own default:
+ *   * `undefined` — the two switches this bridge has always stored On, which is what a suite that does
+ *     not ask about them expects (with them Off the package registers almost nothing);
+ *   * an object — exactly that document, replacing whatever the previous load left (a suite saying
+ *     `{ comments: false }` means Comments+ Off, never "the default plus this");
+ *   * `null` — no `modules` key at all, which is the first run of a user who never opened the page.
+ *
+ * The store is a FILE (`gentle-shell/pi-odd-workspace.json` under the scratch config home this fixture
+ * sets) and a v2 `StoreSurface` has no `delete`, so "replacing" means removing the document first.
+ */
+let wantedModuleSwitches;
 
 /**
- * Store the two module switches On in the handle's own document, which is what this bridge has always
- * done for a suite that does not ask about them: with them Off the package registers almost nothing and
- * every suite would assert nothing. The store is a FILE now (`gentle-shell/pi-odd-workspace.json`
- * under the scratch config home this fixture sets), so this is idempotent and the keys a case wrote are
- * kept.
+ * What the store holds as its `modules` document from NOW on: `undefined` restores the fixture's own
+ * seed, and anything else is written immediately, so a suite that drives the composed module itself
+ * (never through `loadExtension`) reads the same document a real load would.
  */
+function setModuleSwitches(modules) {
+  wantedModuleSwitches = modules;
+  if (modules !== undefined) seedModuleSwitches();
+}
+
+// The v2 handle the package declares itself on: where the store every entry reads its switches from
+// lives, and the owner every registration is keyed by.
+const shellContract = () => require('../../lib/extension-support/shell-contract.ts');
+
+/** The `values` of the owner's document as the contract stores it, or `{}` for a file it cannot read. */
+function storedValues(file) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const values = parsed !== null && typeof parsed === 'object' ? parsed.values : undefined;
+    return values !== null && typeof values === 'object' && !Array.isArray(values) ? values : {};
+  } catch {
+    return {};
+  }
+}
+
 function seedModuleSwitches() {
   try {
     const store = shellContract().shellApi().store;
-    const stored = store.get('modules', undefined);
-    const modules = stored !== null && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-    store.set('modules', { ...modules, worktrees: true, comments: true });
+    const current = storedValues(store.path);
+    if (wantedModuleSwitches === undefined) {
+      const modules = current.modules !== null && typeof current.modules === 'object' && !Array.isArray(current.modules) ? current.modules : {};
+      store.set('modules', { ...modules, worktrees: true, comments: true });
+      return;
+    }
+    // The suite's document REPLACES the `modules` key and keeps every other key the store already
+    // holds: a v2 `StoreSurface` has no `delete`, so the file is rewritten with the rest of `values`.
+    const kept = { ...current };
+    delete kept.modules;
+    fs.rmSync(store.path, { force: true });
+    for (const [key, value] of Object.entries(kept)) store.set(key, value);
+    if (wantedModuleSwitches !== null) store.set('modules', wantedModuleSwitches);
   } catch {
     // A store that cannot be written leaves the switches Off, and a case that needs them sets them.
   }
 }
 
-function defaultShellApi() {
-  const sections = [];
-  const rows = [];
-  const designs = [];
-  const keymaps = [];
-  const commands = [];
-  const api = {
-    schema: 'odd-worktree/shell-api',
-    version: 1,
-    registerSection: (section) => {
-      sections.push(section);
-      return () => {};
-    },
-    registerRows: (registration) => {
-      rows.push(registration);
-      return () => {};
-    },
-    registerToolDesign: (design) => {
-      designs.push(design);
-      return () => {};
-    },
-    // The picker's two optional members: present, but this shell API resolves no key,
-    // so no suite that did not ask for one gets a shortcut bound.
-    registerKeymap: (registration) => {
-      keymaps.push(registration);
-      return () => {};
-    },
-    registerCommands: (registration) => {
-      commands.push(registration);
-      return () => {};
-    },
-    resolveKeymap: () => ({ unavailable: 'the default test shell API publishes no key' }),
-    // All three modules default Off in the real store, so this bridge stores them On: every suite that
-    // loads the extension without asking about the switches keeps loading the whole package.
-    createStore: (_scope?: string) => ({
-      get: (key: string, _fallback?: any): any => (key === 'modules' ? { codegraph: true, worktrees: true, skills: true } : undefined),
-      set: () => {},
-      delete: () => {},
-    }),
-    requestRepaint: () => {},
-    // The `Card message` line's reader: `chat` (the shell API's value once the design is registered)
-    // unless the stored legacy switch document says Off; every other tool is answered as if the reader were
-    // absent (`undefined` reads as an answer nobody knows), so no other suite changes behaviour.
-    resolveToolDesignSelection: (tool) => {
-      if (tool !== 'odd-worktree.message-card') return undefined;
-      const stored = api.createStore('odd-worktree').get('card-message', undefined);
-      return stored !== null && typeof stored === 'object' && stored.on === false
-        ? { kind: 'native' }
-        : { kind: 'design', design: { id: 'odd-worktree.chat' } };
-    },
+/**
+ * What the package REGISTERED on the v2 handle, read the way the host reads it: `buildRows` for one
+ * page, `renderSections` for the rail, `resolvePages` for the page list and `reportOf` for what the
+ * contract refused. The registry is process-wide, so a case reads it after its load, and every call is
+ * a pure read that writes nothing back.
+ */
+function shellRegistrations() {
+  const contract = require('pi-gentle-shell-api/contract');
+  const owner = shellContract().SHELL_OWNER;
+  return {
+    owner,
+    rows: (pageId, ctx = {}) => contract.buildRows({ owner, id: pageId }, ctx),
+    sections: (ctx = {}) => contract.renderSections(ctx),
+    pages: () => contract.resolvePages(),
+    report: () => contract.reportOf(owner),
   };
-  return { api, sections, rows, designs, keymaps, commands };
 }
 
-// Publish the default shell API on the real slot, unless a suite already published
-// its own (a suite's fake always wins: it is the one that shell API's assertions
-// measure). The published object is left in place afterwards, exactly like a real
-// shell API's: it is the host's, not this load's.
+/**
+ * What every load starts from: the store document the suite asked for (or the fixture's own seed).
+ *
+ * This package declares itself on the v2 contract, whose handle comes from a real dependency, so there
+ * is no slot for a fixture to fill and no published object for an entry to gate on. What a load needs is
+ * its switches, and they live in the handle's own store.
+ */
 function installDefaultShellApi() {
   seedModuleSwitches();
-  const shellApi = defaultShellApi();
-  // The old slot is published as it always was, so a suite that still publishes its own object there
-  // reads and restores it: no entry of the package reads that slot any more, and none of these
-  // mutations can change what a load registers.
-  if (globalThis[SHELL_SLOT] === undefined || globalThis[SHELL_SLOT] === null) globalThis[SHELL_SLOT] = shellApi.api;
-  return shellApi;
 }
 
 // The two issues surfaces are registered ONLY when the local presence probe finds `gh`, so a suite that
@@ -457,16 +417,11 @@ async function withGhPath(mode, run) {
 // Load the extension with the injected `pi` double. Returns the registered
 // commands and tools keyed by name, exactly as the host received them.
 //
-// The slot is checked ONCE, in the factory, and the vendored shell API's own factory is stubbed here (no
-// `.ts` may be imported by a plain-JS suite), so the fixture publishes the shell API BEFORE the factory
-// runs. With no shell API the extension registers nothing at all, so a suite that wants that passes
-// `{ shellApi: false }`.
-//
 // `gh` is present on PATH unless the suite passes `{ gh: false }`, for the same reason — the issues
 // surfaces do not exist without it.
-async function loadExtension(pi, options: { shellApi?: boolean; gh?: boolean } = {}) {
+async function loadExtension(pi, options: { gh?: boolean } = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  if (opts.shellApi !== false) installDefaultShellApi();
+  installDefaultShellApi();
   return withGhPath(opts.gh === false ? 'absent' : 'present', () => loadWithPath(pi));
 }
 
@@ -516,15 +471,13 @@ async function loadWithPath(pi) {
 module.exports = {
   LIB_DIR,
   SRC,
-  SHELL_SLOT,
   expectedAgentTools,
-  SHELL_API_IMPORT,
-  SHELL_API_STUB,
   entryPoints,
   loadExtension,
   stubbedSource,
-  defaultShellApi,
   installDefaultShellApi,
+  setModuleSwitches,
+  shellRegistrations,
   ghPath,
   withGhPath,
 };

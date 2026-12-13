@@ -17,13 +17,12 @@
 // `systemPromptOptions.appendSystemPrompt`, append-only, with the same guards the `## ODD worktrees`
 // section follows (`lib/odd/odd-worktrees-prompt.ts`): a
 // `GENTLE_PI_AGENTS_CHILD=1` session and a named-agent event get nothing, because this line is the
-// orchestrator's. TWO things decide it, and both must hold: a stored name AND this package's
-// `Card message` switch On (`cardMessageOn()`, `lib/cards/card-message.ts`). With either
-// missing, nothing is appended. `/identity` itself is untouched by that switch: the name is still
-// stored, reported and cleared whatever `Card message` says.
+// orchestrator's. ONE thing decides it: a stored name. This package ships no `Card message` line — the
+// message cards it once drew are not part of it — so no second switch gates the block, and `/identity`
+// is the one surface that stores, reports and clears the name.
 //
-// The block lives in `assets/prompts/identity/user-identity.md`, next to
-// the worktree and CodeGraph rule files, so it can be read and edited without touching code; the
+// The block lives in `assets/prompts/identity/user-identity.md`, next to the worktree rule file, so it
+// can be read and edited without touching code; the
 // `{{name}}` placeholder is what the normalized name replaces. A missing file, or one that does not
 // open with the heading, falls back to the same text in code here (read ONCE, at load).
 //
@@ -46,8 +45,8 @@ const MAX_NAME_LENGTH = 40;
 // The one placeholder the prose on disk states, and the text that replaces it.
 const NAME_PLACEHOLDER = '{{name}}';
 
-// The block lives in its own Markdown file, beside the worktree and CodeGraph rule files, so it can
-// be read, reviewed and edited as prose. A missing or unusable file falls back to the same text in
+// The block lives in its own Markdown file, beside the worktree rule file, so it can be read,
+// reviewed and edited as prose. A missing or unusable file falls back to the same text in
 // code: the block still injects, never crashes a session, and the idempotency marker still works.
 const PROMPT_DIR = path.join(__dirname, '..', '..', 'assets', 'prompts', 'identity');
 const PROMPT_FILE = path.join(PROMPT_DIR, 'user-identity.md');
@@ -228,14 +227,12 @@ const SECTION_MARKER_LINE = new RegExp(`^${SECTION_MARKER.replace(/[.*+?^${}()|[
 /**
  * Append the block for this session to `event.systemPromptOptions.appendSystemPrompt`. Returns
  * nothing: the mutation is the whole contract. `deps.api` is the store seam (the shell API handle when
- * it is absent), `deps.env` the environment the session runs with and `deps.cardMessage` the
- * `Card message` seam (the handle's switch when it is absent). Append-only: every existing byte
+ * it is absent) and `deps.env` the environment the session runs with. Append-only: every existing byte
  * stays the prefix of the new value. Never throws.
  */
 interface UserIdentityDeps {
   api?: unknown;
   env?: Record<string, string | undefined>;
-  cardMessage?: () => boolean;
 }
 
 function appendUserIdentitySection(event, deps: UserIdentityDeps = {}) {
@@ -252,7 +249,6 @@ function appendUserIdentitySection(event, deps: UserIdentityDeps = {}) {
     const section = identitySection(name);
     // No stored name, no block: the name itself is the first switch.
     if (section === '') return;
-    // And no card, no block: `Card message` Off appends nothing.
 
     const options = event && event.systemPromptOptions;
     if (!options || typeof options !== 'object') return;

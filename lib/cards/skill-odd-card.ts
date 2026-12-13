@@ -41,8 +41,8 @@ const MARKDOWN_NAME = /\.md$/i;
 
 // The three tools a file card claims, and the one source of that claim: this module
 // states which files wear an identity, and a card may only head a call whose path has
-// one. `../files/file-card.ts` registers exactly these, and `../bash/bash-design.ts` asks the
-// same list so the two designs never disagree about who owns a row.
+// one. `../files/file-card.ts` registers exactly these, and the skill-read guard asks the
+// same identity so the two readers never disagree about which files are skills.
 const FILE_CARD_TOOLS = Object.freeze(['read', 'edit', 'write']);
 
 /** The path's components, split on both separators so every platform reads the same path. */

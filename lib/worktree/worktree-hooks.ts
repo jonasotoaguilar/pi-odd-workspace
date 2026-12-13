@@ -18,9 +18,8 @@
 // lists and enables setup for the repository; it carries no command, because a command
 // read from a file must never run.
 //
-// One post-create step is deliberately not in this chain: the checkout's CodeGraph index
-// (`lib/codegraph-worktree.js`). It starts after this chain settled, in the background, and its
-// outcome is no record of the create — nobody awaits it and the create prints nothing about it.
+// Every step in this chain is awaited in order, and its outcome is not a record of the create: the
+// create prints nothing about the setup, and nothing about the chain is stored in the clone.
 
 const { dirname, isAbsolute, join } = require('node:path');
 

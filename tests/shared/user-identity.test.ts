@@ -66,6 +66,8 @@ function fakeShellApi(initial = {}, options: any = {}) {
   const writes = [];
   const store: any = {
     get(key, fallback) {
+      // `readable: false` models the store that cannot answer: the same reading a broken document gets.
+      if (options.readable === false) throw new Error('disk');
       const document = documents.get(STORE);
       return document !== undefined && Object.hasOwn(document, key) ? document[key] : fallback;
     },
@@ -82,10 +84,6 @@ function fakeShellApi(initial = {}, options: any = {}) {
       writes.push([key]);
     };
   }
-  // The `Card message` line answers like the shell API: `chat` unless the test's switch document says Off.
-  const resolveToolDesignSelection = () => (store.get('card-message', undefined)?.on === false
-    ? { kind: 'native' }
-    : { kind: 'design', design: { id: 'odd-worktree.chat' } });
   return { api: { store }, documents, writes };
 }
 
@@ -236,12 +234,12 @@ describe('the block', () => {
 // ---- D4: where it is injected ----
 
 /**
- * The deps one append takes: the store seam, a clean environment and the `Card message` seam.
- * `cardMessage` defaults to On, which is the row's documented default (an absent document reads On),
- * so a case that cares about the switch passes its own.
+ * The deps one append takes: the store seam and a clean environment. The stored name is the ONE switch
+ * of the block — this package ships no `Card message` line to read — so `null` is the case that appends
+ * nothing.
  */
-function GATED(name = 'Jona', on = true) {
-  return { api: fakeShellApi(name === null ? {} : stored(name)).api, env: {}, cardMessage: () => on };
+function NAME_DEPS(name = 'Jona') {
+  return { api: fakeShellApi(name === null ? {} : stored(name)).api, env: {} };
 }
 
 describe('the prompt append', () => {
@@ -256,14 +254,14 @@ describe('the prompt append', () => {
     ];
     for (const [before, after] of cases) {
       const event = { systemPromptOptions: { appendSystemPrompt: before } };
-      identity.appendUserIdentitySection(event, GATED('Jona'));
+      identity.appendUserIdentitySection(event, NAME_DEPS('Jona'));
       assert.equal(event.systemPromptOptions.appendSystemPrompt, after, JSON.stringify(before));
     }
   });
 
   test('a second call appends nothing, and a block already there is left alone', () => {
     const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
-    const deps = GATED('Jona');
+    const deps = NAME_DEPS('Jona');
     identity.appendUserIdentitySection(event, deps);
     const once = event.systemPromptOptions.appendSystemPrompt;
     identity.appendUserIdentitySection(event, deps);
@@ -273,7 +271,7 @@ describe('the prompt append', () => {
 
   test('no stored name injects nothing', () => {
     const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
-    identity.appendUserIdentitySection(event, GATED(null, true));
+    identity.appendUserIdentitySection(event, NAME_DEPS(null));
     assert.equal(event.systemPromptOptions.appendSystemPrompt, 'base');
   });
 
@@ -281,7 +279,7 @@ describe('the prompt append', () => {
     // Only a line that IS the heading counts: prose that happens to name the block must not
     // suppress the one line a stored name states.
     const event = { systemPromptOptions: { appendSystemPrompt: 'See ## User identity for the name.' } };
-    identity.appendUserIdentitySection(event, GATED('Jona'));
+    identity.appendUserIdentitySection(event, NAME_DEPS('Jona'));
     assert.equal(event.systemPromptOptions.appendSystemPrompt,
       "See ## User identity for the name.\n\n## User identity\n\nThe user's name is Jona.");
   });
@@ -303,17 +301,17 @@ describe('the prompt append', () => {
       { subagent: { name: 'reviewer' } },
     ]) {
       const event = { systemPromptOptions: { appendSystemPrompt: 'base' }, ...agentEvent };
-      identity.appendUserIdentitySection(event, GATED('Jona'));
+      identity.appendUserIdentitySection(event, NAME_DEPS('Jona'));
       assert.equal(event.systemPromptOptions.appendSystemPrompt, 'base', JSON.stringify(agentEvent));
     }
   });
 
   test('a missing or unusable systemPromptOptions writes nothing and throws nothing', () => {
     for (const event of [undefined, null, {}, { systemPromptOptions: null }, { systemPromptOptions: 'text' }, { systemPromptOptions: 42 }]) {
-      assert.doesNotThrow(() => identity.appendUserIdentitySection(event, GATED('Jona')), String(event));
+      assert.doesNotThrow(() => identity.appendUserIdentitySection(event, NAME_DEPS('Jona')), String(event));
     }
     const stringly = { systemPromptOptions: { appendSystemPrompt: 42 } };
-    identity.appendUserIdentitySection(stringly, GATED('Jona'));
+    identity.appendUserIdentitySection(stringly, NAME_DEPS('Jona'));
     assert.equal(stringly.systemPromptOptions.appendSystemPrompt, `## User identity\n\nThe user's name is Jona.`, 'a non-string value is not a prefix');
   });
 
@@ -337,41 +335,38 @@ describe('the prompt append', () => {
   });
 });
 
-// ---- S4: the section is only injected with a name AND `Card message` On ----
-
-describe('the Card message gate', () => {
-  test('a stored name with Card message Off appends nothing', () => {
+// ---- S4: the section is injected with a stored name, and with nothing else ----
+//
+// The port into the v2 contract dropped this package's message cards, and with them the `Card message`
+// line the block used to read. The stored name is the ONE switch left, which is why the two cases that
+// asserted a `Card message` gate are gone: there is no line here to answer Off any more.
+describe('the name is the only switch', () => {
+  test('a stored name appends the exact section', () => {
     const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
-    identity.appendUserIdentitySection(event, GATED('Jona', false));
-    assert.equal(event.systemPromptOptions.appendSystemPrompt, 'base');
-  });
-
-  test('a stored name with Card message On appends the exact section', () => {
-    const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
-    identity.appendUserIdentitySection(event, GATED('Jona', true));
+    identity.appendUserIdentitySection(event, NAME_DEPS('Jona'));
     assert.equal(event.systemPromptOptions.appendSystemPrompt,
       "base\n\n## User identity\n\nThe user's name is Jona.");
   });
 
-  test('no name with Card message On appends nothing either', () => {
+  test('no stored name appends nothing', () => {
     const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
-    identity.appendUserIdentitySection(event, { api: fakeShellApi().api, env: {}, cardMessage: () => true });
+    identity.appendUserIdentitySection(event, NAME_DEPS(null));
     assert.equal(event.systemPromptOptions.appendSystemPrompt, 'base');
   });
 
-  test('a seam that throws is a no, and with no seam the published document decides', () => {
+  test('an unreadable store is a no, and with no store seam the handle\'s document decides', () => {
     const throwing = { systemPromptOptions: { appendSystemPrompt: 'base' } };
-    identity.appendUserIdentitySection(throwing, { api: fakeShellApi(stored('Jona')).api, env: {}, cardMessage: () => { throw new Error('disk'); } });
-    assert.equal(throwing.systemPromptOptions.appendSystemPrompt, 'base', 'an unreadable switch appends nothing');
+    identity.appendUserIdentitySection(throwing, { api: fakeShellApi(stored('Jona'), { readable: false }).api, env: {} });
+    assert.equal(throwing.systemPromptOptions.appendSystemPrompt, 'base', 'an unreadable store appends nothing');
 
     const store = liveStore();
     store.reset();
     try {
       store.set('identity', { schema: 1, name: 'Jona' });
-      store.set('card-message', { schema: 1, on: false });
       const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
       identity.appendUserIdentitySection(event, { env: {} });
-      assert.equal(event.systemPromptOptions.appendSystemPrompt, 'base', 'Card message Off on the handle\'s document');
+      assert.equal(event.systemPromptOptions.appendSystemPrompt,
+        "base\n\n## User identity\n\nThe user's name is Jona.", 'the handle\'s own document supplies the name');
     } finally {
       store.reset();
     }
@@ -402,15 +397,24 @@ describe('the section is prose on disk', () => {
 const NOT_SET = 'identity: not set · messages head with "You"';
 const REFUSAL = 'identity: a name needs 1-40 printable characters and no markdown heading';
 
-/** The extension loaded over the real handle, with a live session that owns the repaint. */
+/**
+ * The extension loaded over the real handle, with a live session that owns the repaint. `modules` is
+ * the `modules` document the load reads: `undefined` keeps the fixture's own (the two switches it
+ * seeds On), `null` stores none at all, and an object is exactly what the document holds.
+ */
 async function loadIdentityCommand(initialIdentity?: any, modules?: any) {
   const store = liveStore();
   const repaints: number[] = [];
   store.reset();
   setPromptRepaint(() => repaints.push(repaints.length + 1));
   if (initialIdentity !== undefined) store.set('identity', initialIdentity);
-  if (modules !== undefined) store.set('modules', modules);
-  const loaded = await fixture.loadExtension({});
+  fixture.setModuleSwitches(modules);
+  let loaded;
+  try {
+    loaded = await fixture.loadExtension({});
+  } finally {
+    fixture.setModuleSwitches(undefined);
+  }
   for (const [event, handler] of loaded.hooks) {
     if (event === 'session_start') await handler({}, {});
   }
@@ -583,19 +587,22 @@ describe('/identity', () => {
     }
   });
 
-  test('the identity block rides BESIDE an older block, and neither loses its marker', async () => {
-    // The two older appends run before this one, and each is idempotent by its own heading: with a
-    // name stored, one event must carry both blocks, the identity one last.
-    const loaded = await loadIdentityCommand({ schema: 1, name: 'Jona' }, { worktrees: true, codegraph: false });
+  test('the identity block rides BESIDE the worktree rules, and neither loses its marker', async () => {
+    // Each block is appended by the entry that owns it and is idempotent by its own heading, so one
+    // event carries both and neither hides the other. WHICH one comes first is no longer this
+    // package's promise: with no core entry, the blocks are appended by one handler per entry, in the
+    // order Pi loaded them (ADR 0001).
+    const loaded = await loadIdentityCommand({ schema: 1, name: 'Jona' }, { worktrees: true });
     try {
       const event = { systemPromptOptions: { appendSystemPrompt: 'base' } };
       for (const [name, handler] of loaded.hooks) {
         if (name === 'before_agent_start') await handler(event, {});
       }
       const text = event.systemPromptOptions.appendSystemPrompt;
-      assert.ok(text.includes('## ODD worktrees'), 'the older block is still there');
+      assert.ok(text.includes('## ODD worktrees'), 'the worktree block is still there');
       assert.ok(text.includes('## User identity'), 'and the name block was added');
-      assert.ok(text.indexOf('## ODD worktrees') < text.indexOf('## User identity'), 'the identity block goes last');
+      assert.equal(text.split('## User identity').length - 1, 1, 'each block once');
+      assert.equal(text.split('## ODD worktrees').length - 1, 1, 'each block once');
     } finally {
       loaded.restore();
     }

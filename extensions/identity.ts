@@ -7,18 +7,16 @@
 // TRANSVERSAL on purpose: no module switch gates it, because the name is the person's and not one of
 // the package's optional halves. The stored name itself is the switch of the prompt line.
 //
-// The prompt line registers no `pi.on` of its own, and that is the contract. The four blocks are
-// appended in ONE fixed order — the ODD worktrees rules, the CodeGraph section with the `bash` line,
-// the comment rules, the user's name — inside the core's single `before_agent_start` handler, and Pi's
-// discovery order cannot promise a position. The core keeps the handler and asks the channel
-// `odd-worktree/prompt/identity` for its pieces at the point this block goes
-// (`lib/extension-support/process-slot.ts`); this entry only registers one.
+// The prompt line owns its own observation: ONE `before_agent_start` handler running the pieces of the
+// channel `odd-worktree/prompt/identity` (`lib/extension-support/process-slot.ts`). There is no core
+// entry to keep that handler (ADR 0001), so each block's owner appends its own — which is also why
+// the concatenation order of the blocks follows Pi's load order and no longer a fixed one.
 //
 // The one thing it cannot own is the repaint a stored name asks for: what a repaint means, and which
-// session may ask for one, is the prompt card's lifecycle in the core extension, so it sits in
-// `lib/extension-support/prompt-repaint.ts`, behind a process slot the core fills.
+// session may ask for one, belongs to the prompt card's lifecycle, so it sits in
+// `lib/extension-support/prompt-repaint.ts`, behind a process slot the host half fills.
 import { libRequire } from "../lib/extension-support/lib-seam.ts";
-import { registerPiece } from "../lib/extension-support/process-slot.ts";
+import { registerPiece, runPieces } from "../lib/extension-support/process-slot.ts";
 // The v2 shell API handle: the owner, the contract and the store are declared ONCE in
 // `lib/extension-support/shell-contract.ts`, and every entry reads the same handle from it.
 import { shellApi } from "../lib/extension-support/shell-contract.ts";
@@ -38,6 +36,7 @@ interface IdentityHost {
     description: string;
     handler: (args: string, ctx: IdentityCommandContext) => void;
   }) => void;
+  on?: (event: string, handler: (event: unknown) => unknown) => unknown;
 }
 
 let userIdentityModule;
@@ -161,6 +160,11 @@ function registerIdentitySurface(pi: IdentityHost) {
     priority: 10,
     run: (event: unknown) => appendIdentityBlock(event),
   });
+  // The observation that appends the line: the block rides the prompt, and this entry is the one that
+  // hands the host the handler asking the channel for it.
+  if (typeof pi?.on === "function") {
+    pi.on("before_agent_start", (event) => runPieces("odd-worktree/prompt/identity", [event]));
+  }
 }
 
 export default function (pi: IdentityHost) {

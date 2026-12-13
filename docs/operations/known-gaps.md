@@ -3,9 +3,9 @@ title: Known gaps
 owner: jonasotoaguilar
 sources:
   - tests/**
-  - lib/shared/alert-rows.ts
+  - extensions/**
   - lib/extension-support/shell-contract.ts
-verified: 9a85942
+verified: 94469e9
 status: current
 ---
 
@@ -13,25 +13,38 @@ status: current
 
 Stated plainly, because a green badge that hides them would be worse.
 
-## The suite is not green
+## What the package no longer carries
 
-`npm test` at this commit: 2143 tests, 2023 passing, 114 failing, 6 skipped. The failures are pre-existing and in two families:
+Removing the retired bridge left the package with ONE store document and no compatibility reader. The consequences are real and
+stated where they belong rather than in code:
 
-| Family | What it does | Why it cannot pass here |
-| --- | --- | --- |
-| v1 fakes (`modules-wiring`, `odd-rail-wiring`, `opencode-usage-*`, `prompt-blocks-ordering`, `usage-ordering`, `skill-read-full`, `user-identity`) | Mount the removed local API object in the slot and call `createStore`, `registerSection`, `requestRepaint` | That API no longer exists in this package |
-| Composition (`worktree-guard`, `worktree-write-guard`, `warp-busy-guard`, `worktree-tools`, `commands`) | Count the hooks the core entry wired | There is no core entry, by [ADR 0001](../adr/0001-one-package-seven-entries.md) |
+| Gone | Where it is recorded |
+| --- | --- |
+| The one-time read of `gentle-shell-bridge/odd-worktree.json` | [ADR 0003](../adr/0003-store-migration-read-once.md), [Store](../features/store/README.md) |
+| `lib/shared/alert-rows.ts`, `lib/bash/` (the CodeGraph/activity classifier) | The package ships only what an entry uses; the segmenter the skill guard needs lives in `lib/shared/shell-segments.ts` |
 
-Re-pointing them needs an assertion at least as strong as the original; lowering the number would hide a real regression.
+## Ordering the package cannot promise
+
+The prompt blocks — the ODD worktrees rules, the `## Code comments` rules and the user's name — used to be appended by one core
+entry in a fixed order. This package has no core ([ADR 0001](../adr/0001-one-package-seven-entries.md)), so each block's owner
+registers its own `before_agent_start` observation: every block still lands exactly once, but the ORDER they land in is Pi's load
+order. `tests/shared/prompt-blocks-ordering.test.ts` pins what survives and says what does not.
+
+## Surfaces with no entry
+
+These modules are exercised by their own suites and nothing in `extensions/` reads them:
+
+| Module | What it would take |
+| --- | --- |
+| `lib/files/file-card.ts` and `lib/files/file-card-resolver.ts`, `lib/shared/diff-design.ts` | An entry that calls `registerFileCard`; today no entry does, so no live session draws the file card. |
+| `lib/shared/alert-mode.ts`, `peak-schedule.ts`, `peak-labels.ts`, `peak-providers.ts` and `lib/extension-support/usage-alert.ts` | The `Alert` page and the peak rows above the editor have no entry; their rules keep their unit suites, the wiring is gone. |
+
+Neither is a legacy name and neither was in this task's scope, so they are reported here instead of being deleted with the
+feature they belong to.
 
 ## What the contract cannot express
 
 | Lost | Consequence |
 | --- | --- |
-| `categoryPlacement: { after: 'Sections' }` | The `Tools` page falls to the end of the customize list. |
 | The `diff` → `file` selection carry-over | In v2 the selection is host state; a plugin only reads it. |
 | `store.delete` | Clearing writes the cleared shape instead of removing the key. |
-
-## Not ported
-
-`lib/shared/alert-rows.ts` still builds v1 rows and no entry imports it. Either port it or delete it.
