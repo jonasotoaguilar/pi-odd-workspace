@@ -5,7 +5,7 @@ sources:
   - lib/extension-support/shell-contract.ts
   - lib/shared/modules.ts
   - lib/shared/user-identity.ts
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 

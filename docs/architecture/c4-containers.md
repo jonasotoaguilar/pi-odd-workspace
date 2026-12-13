@@ -5,13 +5,13 @@ sources:
   - extensions/**
   - lib/**
   - package.json
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 
 # Containers
 
-There is no deployable: the containers are the seven entries, the shared `lib/`, and the one contract handle they all use.
+There is no deployable: the containers are the nine entries, the shared `lib/`, and the one contract handle they all use.
 
 ```mermaid
 flowchart LR
@@ -46,7 +46,7 @@ flowchart LR
 | `shell-bridge.ts` | Loads the bridge so the host paints the registrations; no feature of its own | `extensions/shell-bridge.ts` |
 | `lib/shared` | Module switches, identity, comments prompt, diff and text helpers | `lib/shared/` |
 | `lib/cards` | Card frame, content and style for the plugin's own tool cards | `lib/cards/` |
-| `lib/worktree`, `lib/files`, `lib/odd` | The features' own models and views | same |
+| `lib/worktree`, `lib/files`, `lib/odd`, `lib/skills` | The features' own models and views | same |
 | `shell-contract.ts` | The only module naming the package and the owner; memoizes the handle | `lib/extension-support/shell-contract.ts` |
 
 ## Invariants

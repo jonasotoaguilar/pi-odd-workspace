@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - extensions/**
   - package.json
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 

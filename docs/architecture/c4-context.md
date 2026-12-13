@@ -4,18 +4,18 @@ owner: jonasotoaguilar
 sources:
   - extensions/**
   - lib/extension-support/shell-contract.ts
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 
 # System context
 
-Pi loads the seven entries. They describe what they add through `pi-gentle-shell-api`, and Gentle Shell paints it.
+Pi loads the nine entries. They describe what they add through `pi-gentle-shell-api`, and Gentle Shell paints it.
 
 ```mermaid
 flowchart LR
     dev(["Developer"])
-    pkg["<b>pi-odd-workspace</b><br/>seven entries"]
+    pkg["<b>pi-odd-workspace</b><br/>nine entries"]
     api["pi-gentle-shell-api<br/>(published)"]
     shell["Gentle Shell<br/>(external)"]
     git["git<br/>(external)"]

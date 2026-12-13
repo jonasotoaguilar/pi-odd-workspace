@@ -5,13 +5,25 @@ sources:
   - tests/**
   - extensions/**
   - lib/extension-support/shell-contract.ts
-verified: 94469e9
+verified: 650cd14
 status: current
 ---
 
 # Known gaps
 
 Stated plainly, because a green badge that hides them would be worse.
+
+## What the suite is
+
+`npm test` is green: **2096 tests, 2095 passing, 0 failing, 1 skipped**. CI runs `npm run typecheck`,
+`npm run build`, `npm test` and `npm run pack:check` on Node **22.x** and **24.x**, and both lines are green.
+Nothing below is a failing family; it is what a green run does not cover.
+
+The one skipped case is the second half of `tests/release/packed-package.test.ts`: it asks Pi's own
+`discoverAndLoadExtensions` to load the extracted tarball, and `@earendil-works/pi-coding-agent` is a peer
+dependency the host supplies, so neither this checkout nor a CI runner has one to resolve. The skip states
+that instead of pretending the discovery path ran; the first half of the same file still packs the tarball,
+extracts it and loads its entries with the fixture host.
 
 ## What the package no longer carries
 
@@ -39,8 +51,8 @@ These modules are exercised by their own suites and nothing in `extensions/` rea
 | `lib/files/file-card.ts` and `lib/files/file-card-resolver.ts`, `lib/shared/diff-design.ts` | An entry that calls `registerFileCard`; today no entry does, so no live session draws the file card. |
 | `lib/shared/alert-mode.ts`, `peak-schedule.ts`, `peak-labels.ts`, `peak-providers.ts` and `lib/extension-support/usage-alert.ts` | The `Alert` page and the peak rows above the editor have no entry; their rules keep their unit suites, the wiring is gone. |
 
-Neither is a legacy name and neither was in this task's scope, so they are reported here instead of being deleted with the
-feature they belong to.
+Neither is a legacy name, and neither is deleted with the feature it belongs to, so they are reported here
+instead.
 
 ## What the contract cannot express
 

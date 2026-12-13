@@ -48,5 +48,5 @@ The `worktree_create` and `worktree_list` tools come with the `Worktrees+` half,
 
 ## Status
 
-`0.1.0`. `npm test` is green: 2096 tests, 2095 passing and 1 skipped (the packed-package case that needs a host install).
+`0.2.0`. `npm test` is green: 2096 tests, 2095 passing and 1 skipped (the packed-package case that needs a host install). CI runs typecheck, build, test and the pack check on Node 22.x and 24.x.
 [`docs/operations/known-gaps.md`](docs/operations/known-gaps.md) states what the package still cannot promise.
