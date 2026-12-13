@@ -55,8 +55,8 @@
 // answers the segments to draw in the `room` columns the rule leaves, and the substrate
 // clips that answer to `room` before painting it. It exists because the one-row clip
 // runs HEAD-FIRST: a trailing parenthetical that must always be read would be the first
-// thing lost, so a card that has one says here what gives way instead (the CodeGraph
-// heading keeps its knobs and truncates its field). A card that supplies none is clipped
+// thing lost, so a card that has one says here what gives way instead (a heading keeps
+// its knobs and truncates its field). A card that supplies none is clipped
 // head-first like any other, so the seam is inert for every other card.
 //
 // `cardPaintedRows` is the one row shape for text this module must NOT re-paint: rows
@@ -689,8 +689,8 @@ function cardTopLineAt(card, theme, width, hint, detail, metrics) {
 		room = target - 5 - head - 3;
 	}
 	// A card that fits its own detail to the room available supplies the segments for it, so
-	// the part that must always be read survives: the CodeGraph heading keeps its knobs
-	// whole and gives the field way. A card that supplies none is drawn as it is.
+	// the part that must always be read survives: the heading keeps its knobs whole and
+	// gives the field way. A card that supplies none is drawn as it is.
 	if (typeof card.subtitleFit === 'function') {
 		const fitted = subtitleFitted(card, Math.max(1, room), theme, metrics);
 		if (fitted !== undefined) return cardTop({ ...card, subtitle: fitted.plain, subtitleSegments: fitted.segments }, theme, target, shownHint, metrics);

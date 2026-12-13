@@ -2,8 +2,8 @@
 // The `file` DESIGN: the `toolDesigns.register` line this package contributes over `write` and `edit`,
 // drawn as an IDE pane in the ACTIVE THEME's own roles.
 //
-// It is the shape `lib/bash/bash-design.ts` has: a registration on the shell API handle, not
-// a renderer. The shell API owns Pi's one `registerToolRenderer` resolver, builds the HOST's own card
+// It is a registration on the shell API handle, not a renderer, and the shape the file card's own
+// design has. The shell API owns Pi's one `registerToolRenderer` resolver, builds the HOST's own card
 // and hands this module the rows that card drew:
 //
 //     apply(lines, { width, tool, theme, part, render }) -> lines

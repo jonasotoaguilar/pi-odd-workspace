@@ -12,7 +12,7 @@ turns the optional halves on and off.
 pi install npm:pi-odd-workspace
 ```
 
-Requires Node `^22.19.0 || >=23.6.0` and `pi-gentle-shell-api@0.2.0`, which ships as the single runtime dependency.
+Requires Node `^22.19.0 || >=23.6.0` and `pi-gentle-shell-api@0.3.0`, which ships as the single runtime dependency.
 
 ## What it adds
 
@@ -48,5 +48,5 @@ The `worktree_create` and `worktree_list` tools come with the `Worktrees+` half,
 
 ## Status
 
-`0.1.0`. The runtime behaviour is exercised by smoke tests against `pi-gentle-shell-api`; the suite is not green yet — see
-[`docs/operations/known-gaps.md`](docs/operations/known-gaps.md) for the exact list and why.
+`0.1.0`. `npm test` is green: 2096 tests, 2095 passing and 1 skipped (the packed-package case that needs a host install).
+[`docs/operations/known-gaps.md`](docs/operations/known-gaps.md) states what the package still cannot promise.

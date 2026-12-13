@@ -136,8 +136,9 @@ function defaultHasCli(cli) {
 
 /**
  * The row provider for the `Tools` page. `notify(text)` carries the one thing a switch itself has to
- * say (a refused On, when its CLI is missing) to the session's UI, and `onChange(key, on)` is told
- * after a switch was kept. A change to the value a module already has writes nothing and says
+ * say (a refused On, when its CLI is missing) to the session's UI, `hasCli(cli)` is the PATH probe a
+ * switch that declares `needsCli` asks (`lib/shared/which-command.ts` when it is not injected), and
+ * `onChange(key, on)` is told after a switch was kept. A change to the value a module already has writes nothing and says
  * nothing, and a store that cannot write says nothing either.
  *
  * Every row declares `requiresReload: true` — a change lands on the next load, in a new session — so
@@ -146,10 +147,10 @@ function defaultHasCli(cli) {
  * `rows()` answers v2 rows: the page and its category come from the registration
  * (`api.rows.register`), so a row carries no `category` of its own.
  */
-function moduleRowsProvider({ api, notify, hasCodegraphCli, onChange }) {
-  const hasCli = (cli) => {
+function moduleRowsProvider({ api, notify, hasCli, onChange }) {
+  const cliPresent = (cli) => {
     try {
-      return typeof hasCodegraphCli === 'function' ? hasCodegraphCli(cli) === true : defaultHasCli(cli);
+      return typeof hasCli === 'function' ? hasCli(cli) === true : defaultHasCli(cli);
     } catch {
       return false;
     }
@@ -161,9 +162,8 @@ function moduleRowsProvider({ api, notify, hasCodegraphCli, onChange }) {
       // A dead UI never fails the row.
     }
   };
-  // What a switch wires beyond its own value (the CodeGraph entries). Runs only after the value was
-  // kept, and a failing wiring never fails the row: the session-start check corrects it on the next
-  // load.
+  // What a switch wires beyond its own value. Runs only after the value was kept, and a failing
+  // wiring never fails the row: a change lands on the next load anyway.
   const changed = async (key, on) => {
     try {
       if (typeof onChange === 'function') await onChange(key, on);
@@ -191,7 +191,7 @@ function moduleRowsProvider({ api, notify, hasCodegraphCli, onChange }) {
             requiresReload: true,
             action: async () => {
               if (readModules(api)[key] === on) return;
-              if (on && needsCli !== undefined && !hasCli(needsCli)) {
+              if (on && needsCli !== undefined && !cliPresent(needsCli)) {
                 say(cliNotice(setting, needsCli));
                 return;
               }

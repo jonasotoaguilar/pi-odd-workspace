@@ -1,9 +1,8 @@
 'use strict';
 // Text width, decided the way a terminal decides it: what a row shows and how many columns it takes.
 //
-// Moved here from `lib/bash/bash-frame.ts`, which this package does not ship. The behaviour is
-// unchanged: SGR and OSC-8 are skipped, combining marks take no column, East Asian wide and emoji
-// take two.
+// A card's row is measured here: SGR and OSC-8 are skipped, combining marks take no column, East Asian
+// wide and emoji take two.
 
 const ESCAPE = /\u001b\[[0-9;]*m|\u001b\]8;;[^\u0007\u001b]*(?:\u0007|\u001b\\)/uy;
 

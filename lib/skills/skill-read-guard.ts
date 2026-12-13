@@ -7,7 +7,7 @@
 // command runs, the call that reads one.
 //
 // The rule, exactly as implemented: the command is split by the package's ONE
-// segmenter (`shellCommandSegments`, `lib/bash/bash-activity.ts`), which never splits
+// segmenter (`shellCommandSegments`, `lib/shared/shell-segments.ts`), which never splits
 // inside quotes and keeps a heredoc body in the segment that opened it. Per segment
 // the command position names the program — leading `VAR=value` assignments and the
 // `env`/`time`/`nice` wrappers come before it — and only a program that PRINTS a
@@ -47,7 +47,7 @@
 // tool, no option and no setting of its own.
 
 const path = require('node:path');
-const { shellCommandSegments } = require('../bash/bash-activity.ts');
+const { shellCommandSegments } = require('../shared/shell-segments.ts');
 const { FILE_CARD_IDENTITY, fileCardIdentity } = require('../cards/skill-odd-card.ts');
 
 /** The readers that print a file's text, so their argument words name files they read. */

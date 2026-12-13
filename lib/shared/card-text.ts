@@ -3,8 +3,8 @@
 // draws text, so they are removed rather than interpreted. Tabs and newlines stay: they are the
 // card's own layout.
 //
-// Moved here from `lib/codegraph/codegraph-card-preview.ts`, which this package does not ship. The
-// behaviour is unchanged: the same three regexes, in the same order.
+// The three rules this module owns are the only ones a card needs: SGR/OSC escapes, C0/C1 controls, and
+// the zero-width characters a preview never shows.
 
 const ANSI_ESCAPE = /\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)?|[@-Z\\-_])/g;
 const CONTROL_CHARACTER = /[\u0000-\u0008\u000B-\u001F\u007F]/g;

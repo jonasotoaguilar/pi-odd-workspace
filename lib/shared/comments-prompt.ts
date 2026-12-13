@@ -37,9 +37,8 @@ const SUBAGENT_DIR_PREFIX = 'gentle-pi-subagent-';
 const RANDOM_TOKEN = /^[A-Za-z0-9]+$/;
 
 // The file the host hands a child: its own prompt, inside the directory it made for this
-// child. The shared parser in `lib/codegraph/codegraph-rules.ts` answers a ROLE and matches by
-// prefix on purpose, so `gentle-ai-worker-review` reads as the worker there; this block
-// reaches the worker alone, so the agent is read here from that one argument.
+// child. A role is matched by prefix on purpose, so `gentle-ai-worker-review` reads as the worker;
+// this block reaches the worker alone, so the agent is read here from that one argument.
 const INSTRUCTIONS_BASENAME = 'instructions.md';
 const WORKER_DIR_PREFIX = `${SUBAGENT_DIR_PREFIX}${WORKER_AGENT}-`;
 // The host passes the child's prompt file as the value of this flag, and passes the agent's

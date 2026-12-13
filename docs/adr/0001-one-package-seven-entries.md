@@ -39,5 +39,6 @@ entry**. Shared behaviour lives in `lib/`, reached by a plain relative import; s
 ## Consequences
 
 - **Good:** a feature can be dropped by removing one file; a failure in one entry does not stop the others.
-- **Bad:** anything that composed across features has no owner, which is why the suite still has composition tests that cannot pass
-  here (see [known gaps](../operations/known-gaps.md)).
+- **Bad:** anything that composed across features has no owner. Each entry therefore owns the observations it needs — one host
+  handler per event, running the pieces it registered in priority order (`lib/extension-support/process-slot.ts`) — and no fixed
+  order across entries survives: the prompt blocks land in Pi's load order (see [known gaps](../operations/known-gaps.md)).
