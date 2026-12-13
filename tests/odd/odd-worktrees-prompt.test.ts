@@ -130,7 +130,10 @@ describe('extension wiring (T3)', () => {
     assert.ok(handlers.length >= 1, 'the section has a before_agent_start handler');
     const options: any = {};
     for (const handler of handlers) await handler({ systemPromptOptions: options }, { cwd: os.tmpdir() });
-    assert.equal(options.appendSystemPrompt, SECTION, 'the injected block is the one exact section, appended once');
+    // The other prompt blocks belong to their own entries and their own suites: what this one asserts
+    // is that THIS section is in the prompt whole, and exactly once.
+    assert.ok(options.appendSystemPrompt.includes(SECTION), `the injected block is the one exact section: ${options.appendSystemPrompt}`);
+    assert.equal(options.appendSystemPrompt.split(SECTION).length - 1, 1, 'appended once');
     for (const handler of handlers) assert.doesNotThrow(() => handler({}, {}));
   });
 });

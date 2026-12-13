@@ -209,6 +209,11 @@ describe('a real close removes with git alone', () => {
   function recordChildren() {
     // The git seam the extension itself loaded: one load compiles its own lib
     // modules, so the fake goes on THAT instance (the extension's libModule seam).
+    //
+    // The close's own seam purges the lib require cache on its first read, which would discard a patch
+    // applied before it. A refused call (no path, no branch, no name) warms that read without spawning
+    // anything, so the instance patched below is the one the close will use.
+    mod.executeWorktreeClose({}, makeCtx(process.cwd()));
     const gitLib = mod.libModule('worktree/worktree-git.ts');
     const original = gitLib.runArgvAsync;
     const calls = [];

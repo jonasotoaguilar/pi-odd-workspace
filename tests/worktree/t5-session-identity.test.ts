@@ -28,7 +28,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { SHELL_SLOT, LIB_DIR, defaultShellApi, loadExtension, stubbedSource } = require('../fixtures/load-extension.ts');
+const { LIB_DIR, loadExtension, setModuleSwitches, stubbedSource } = require('../fixtures/load-extension.ts');
 
 const guard = require('../../lib/worktree/worktree-session-guard.ts');
 
@@ -361,22 +361,15 @@ describe('the `Worktrees+` switch owns the active-session guard', () => {
     for (const [key, value] of Object.entries(savedEnv)) process.env[key] = value;
   });
 
-  // The module namespace for one setting of the switch: the shell API's own store answers the
-  // `modules` document, exactly like the real one. `factory(host)` is called because the
-  // switches are read while the extension registers, not when the module is imported — the
-  // close below is the same namespace instance the load just configured.
+  // The module namespace for one setting of the switch: the handle's own store holds the `modules`
+  // document the load reads. `factory(host)` is called because the switches are read while the
+  // extension registers, not when the module is imported — the close below is the same namespace
+  // instance the load just configured.
   async function closeWith(modules) {
-    const shellApi = defaultShellApi();
-    // Every switch is Off until its document says `true`, so the load hands the whole
-    // document in: `undefined` is the package with all three on, which is what the
-    // "on" cases below are about.
-    const document = modules !== undefined ? modules : { codegraph: true, worktrees: true, skills: true };
-    shellApi.api.createStore = () => ({
-      get: (key, fallback) => (key === 'modules' ? document : fallback),
-      set: () => {},
-      delete: () => {},
-    });
-    globalThis[SHELL_SLOT] = shellApi.api;
+    // Every switch is Off until its document says `true`, so the load stores the whole document:
+    // `undefined` is the package with the worktree and skills halves on, which is what the "on" cases
+    // below are about.
+    setModuleSwitches(modules !== undefined ? modules : { worktrees: true, skills: true });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't5-identity-gate-'));
     try {
       const copy = path.join(dir, 'worktree.mts');

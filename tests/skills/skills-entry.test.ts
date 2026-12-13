@@ -5,8 +5,9 @@
 // `true` first and a suite that wants it Off stores nothing at all.
 //
 // The group registers PIECES on the package's process-wide channels
-// (`lib/extension-support/process-slot.ts`), never an observation of its own, so what a load
-// contributes is read off those channels here. The channels are process-wide by design, which is why
+// (`lib/extension-support/process-slot.ts`) AND the observations that run them — one `pi.on` per
+// event, because this package has no core entry to keep one (ADR 0001) — so what a load contributes is
+// read off those channels and off the host here. The channels are process-wide by design, which is why
 // the Off case comes FIRST in this file: it observes the slot before anything registered on it.
 //
 // Nothing here reads internals beyond that slot: the pieces the entry registered are then RUN, and
@@ -115,7 +116,20 @@ describe('Skills+ gates the whole group', () => {
     const pi = fakePi();
     await load(pi.host);
     assert.deepEqual(CHANNELS.map(piecesOn), EXPECTED);
-    assert.deepEqual(pi.calls, [], 'still no observation of its own: the pieces are the registration');
+    // The observations that run the pieces, and nothing else: one handler per event, so a piece is
+    // never registered without the handler that asks it.
+    assert.deepEqual(
+      pi.calls.map((call) => call.slice(0, 2)),
+      [
+        ['on', 'tool_call'],
+        ['on', 'before_agent_start'],
+        ['on', 'tool_result'],
+        ['on', 'input'],
+        ['on', 'session_shutdown'],
+      ],
+      'one observation per channel, and the session boundary the machine needs',
+    );
+    for (const call of pi.calls) assert.equal(typeof call[2], 'function', 'each observation carries its handler');
     registered = CHANNELS.map((channel) => piecesOf(channel));
   });
 
@@ -126,7 +140,7 @@ describe('Skills+ gates the whole group', () => {
     for (const [at, channel] of CHANNELS.entries()) {
       assert.deepEqual(piecesOf(channel), registered[at], `${channel}: the load registered nothing of its own`);
     }
-    assert.deepEqual(pi.calls, []);
+    assert.deepEqual(pi.calls, [], 'and no observation of its own either');
   });
 });
 

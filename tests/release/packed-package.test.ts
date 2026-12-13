@@ -12,18 +12,20 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-// The same fake shell API the repository's own entry loads run against: a host with no published
-// shell API gets an entry that registers nothing, so the slot is the fixture's, not a thin shim.
-const { SHELL_SLOT, defaultShellApi } = require('../fixtures/load-extension.ts');
-
 const ROOT = path.resolve(__dirname, '..', '..');
 const PACKAGE_NAME = 'pi-odd-workspace';
 // The entry the installation failure this suite answers was reported from: its source has top-level
 // `import`/`export`, so the build emits it as ESM, which is why the published file is `.mjs`.
-const ENTRY = 'settings.mjs';
-const ENTRY_COMMAND = 'odd-settings';
-const ENTRY_COUNT = 16;
+const ENTRY = 'identity.mjs';
+const ENTRY_COMMAND = 'identity';
+// The lib module that entry reaches at registration: proof that the seam resolves the INSTALLED tree.
+const ENTRY_LIB = path.join('dist', 'lib', 'shared', 'user-identity.js');
+// The entries `extensions/` holds, one per feature plus the host half: every one of them ships.
+const ENTRY_COUNT = 9;
 const HOST_PACKAGE = '@earendil-works/pi-coding-agent';
+// The one runtime dependency, which a real install hoists next to the package: `npm pack` writes no
+// node_modules, so the extraction below puts the dependency where an install would.
+const RUNTIME_DEPENDENCY = 'pi-gentle-shell-api';
 
 function run(command, args, options) {
   try {
@@ -104,6 +106,12 @@ before(() => {
   fs.mkdirSync(installed, { recursive: true });
   run('tar', ['-xzf', path.join(scratch, tarball), '-C', installed, '--strip-components=1'], { cwd: scratch });
   manifest = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'));
+  // The shape an install leaves: the package and its one runtime dependency side by side.
+  fs.symlinkSync(
+    path.join(ROOT, 'node_modules', RUNTIME_DEPENDENCY),
+    path.join(scratch, 'node_modules', RUNTIME_DEPENDENCY),
+    'dir',
+  );
   entries = expand(manifest.pi.extensions, installed);
 });
 
@@ -147,7 +155,6 @@ test('the packed tarball ships JavaScript that loads from node_modules', async (
   // (c) The entry loads from that path: no type stripping, a real factory, a registration.
   const entry = entries.find((file) => path.basename(file) === ENTRY);
   assert.ok(entry, `the tarball ships ${ENTRY}`);
-  if (globalThis[SHELL_SLOT] === undefined) globalThis[SHELL_SLOT] = defaultShellApi().api;
   const commands = new Map();
   const host = {
     registerCommand: (name, options) => commands.set(name, options),
@@ -163,48 +170,8 @@ test('the packed tarball ships JavaScript that loads from node_modules', async (
   // The entry reaches `lib/` through the seam, which resolves it from ITS OWN location: the module the
   // command reads has to be the tarball's, never the repository's.
   const reached = Object.keys(require.cache).filter((file) => file.startsWith(`${installed}${path.sep}`));
-  assert.ok(reached.some((file) => file.endsWith(path.join('dist', 'lib', 'settings', 'settings-panel.js'))),
-    `the entry reached the extracted lib/ tree: ${reached.length} modules cached under ${installed}`);
-});
-
-// The failure this suite exists to catch: the tarball installed and registered nothing, because the
-// manifest named a directory the host's walk cannot see into. The count is asserted, so a silent zero
-// fails here instead of in a session.
-// The source suites load `.ts`, where every lib stem resolves; the tarball ships `.mjs` for the ESM
-// modules, which the entries' `libRequire` index does not list. A live binding that reaches the
-// captured tui through such a lookup is silently inert in the published package, so this loads the
-// PACKED `cards` entry and shows it binds the conversation the shell API captured.
-test('the packed cards entry binds the captured conversation on session start', async (t) => {
-  if (withoutToolchain !== null) return t.skip(withoutToolchain);
-  const url = (file) => pathToFileURL(path.join(installed, 'dist', file)).href;
-  const { setRepaintHost } = await import('pi-gentle-shell-api/bridge');
-  const { default: loadCards } = await import(url('extensions/cards.mjs'));
-  const handlers = new Map();
-  const original = function (child) { this.children.push(child); };
-  // A prompt the conversation already holds, shaped like Pi's `UserMessageComponent`: a container
-  // with the text it holds and, as its first child, the Markdown it draws (padding and theme).
-  class Markdown {
-    paddingX = 1;
-    theme = {};
-  }
-  class Prompt {
-    text = 'a prompt';
-    children = [new Markdown()];
-    render() { return ['native']; }
-  }
-  const nativeRender = Prompt.prototype.render;
-  const chat = { children: [new Prompt()], addChild: original };
-  setRepaintHost({ children: [{ children: [null, null, chat] }] });
-  try {
-    loadCards({ on: (event, handler) => handlers.set(event, handler) });
-    handlers.get('session_start')?.({}, { hasUI: true, ui: {} });
-    assert.notEqual(chat.addChild, original, 'the packed entry hooked the conversation it was handed');
-    assert.notEqual(Prompt.prototype.render, nativeRender, 'and patched the class of the prompt it already held');
-  } finally {
-    handlers.get('session_shutdown')?.({}, {});
-    setRepaintHost(undefined);
-  }
-  assert.equal(chat.addChild, original, 'and gave it back on shutdown');
+  assert.ok(reached.some((file) => file.endsWith(ENTRY_LIB)),
+    `the entry reached the extracted lib/ tree (${ENTRY_LIB}): ${reached.length} modules cached under ${installed}`);
 });
 
 test('Pi discovers every entry the tarball ships', async (t) => {

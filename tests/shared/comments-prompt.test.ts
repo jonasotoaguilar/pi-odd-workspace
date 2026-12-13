@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const prompt = require('../../lib/shared/comments-prompt.ts');
-const { SHELL_SLOT, defaultShellApi, loadExtension } = require('../fixtures/load-extension.ts');
+const { loadExtension, setModuleSwitches } = require('../fixtures/load-extension.ts');
 
 const PROMPT_DIR = path.resolve(__dirname, '..', '..', 'assets', 'prompts', 'comments');
 const SECTION_FILE = path.join(PROMPT_DIR, 'code-comments.md');
@@ -36,12 +36,6 @@ after(() => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
-});
-
-const savedSlot = globalThis[SHELL_SLOT];
-afterEach(() => {
-  if (savedSlot === undefined) delete globalThis[SHELL_SLOT];
-  else globalThis[SHELL_SLOT] = savedSlot;
 });
 
 // The argv a delegated child carries: the subagent directory its own process was started in.
@@ -275,17 +269,14 @@ describe('no environment escape (S6)', () => {
 
 // S2/S4: the switch is the only control, and the extension wires the block under it.
 describe('the extension under the switch (S2)', () => {
-  /** A shell API whose own-store `modules` document is the one handed in. */
+  /** The handle's own `modules` document, holding exactly the switches handed in. */
   async function load(modules) {
-    const shellApi = defaultShellApi();
-    const document = modules === undefined ? undefined : { ...modules };
-    shellApi.api.createStore = () => ({
-      get: (key, fallback) => (key === 'modules' && document !== undefined ? document : fallback),
-      set: () => {},
-      delete: () => {},
-    });
-    globalThis[SHELL_SLOT] = shellApi.api;
-    return loadExtension({});
+    setModuleSwitches(modules === undefined ? null : modules);
+    try {
+      return await loadExtension({});
+    } finally {
+      setModuleSwitches(undefined);
+    }
   }
 
   async function promptOf(loaded) {
@@ -298,12 +289,14 @@ describe('the extension under the switch (S2)', () => {
 
   test('On: the primary session gets the block, once', async () => {
     const text = await promptOf(await load({ comments: true }));
-    assert.equal(text, SPEC_SECTION);
+    // The other prompt blocks belong to their own entries and their own suites: what this one asserts
+    // is that THIS block is in the prompt whole, and exactly once.
+    assert.ok(text.includes(SPEC_SECTION), `the block is the one exact section: ${text}`);
     assert.equal(text.split(MARKER).length - 1, 1, 'one occurrence');
   });
 
   test('Off, unset or a value that is not exactly true: no occurrence anywhere', async () => {
-    for (const modules of [undefined, {}, { comments: false }, { comments: 'yes' }, { comments: 1 }, { codegraph: true, worktrees: true, skills: true }]) {
+    for (const modules of [null, {}, { comments: false }, { comments: 'yes' }, { comments: 1 }, { worktrees: true, skills: true }]) {
       const text = await promptOf(await load(modules));
       assert.doesNotMatch(text, /## Code comments/, JSON.stringify(modules));
     }

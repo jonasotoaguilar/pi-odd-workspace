@@ -1,7 +1,7 @@
 'use strict';
 // T4, second half (odd-rail-section S1, S5, S6, S7, S9, S12, S13): the ODD rail
-// section as the HOST sees it, through the fake host and the shell API's published
-// object only.
+// section as the HOST sees it, through the fake host and the v2 contract's own registry
+// (`renderSections`, the read the host performs on every frame).
 //
 // What this asserts, in the order the extension really does it:
 // - The section is registered on the shell API with id `odd-worktree.odd-rail`, title
@@ -27,7 +27,7 @@
 // the checkout each read ran in, never a count the source could satisfy some
 // other way.
 
-const { test, describe, after } = require('node:test');
+const { test, describe, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -35,15 +35,23 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const {
-  SHELL_SLOT,
   LIB_DIR,
-  defaultShellApi,
   expectedAgentTools,
+  setModuleSwitches,
+  shellRegistrations,
   stubbedSource,
   withGhPath,
 } = require('../fixtures/load-extension.ts');
+// The one host seam a repaint crosses: the contract's own handler, which is where `api.repaint`
+// lands whatever entry asked for it.
+const { setRepaintHandler } = require('pi-gentle-shell-api/contract');
+// The host half's own state: a section with `defaultVisible: false` is drawn only while the user's
+// toggle shows it, and `shell-bridge.ts` is what installs that reader in a session. A suite that means
+// "the person switched the ODD card on" says so here.
+const { installSectionVisibilityOverride, setSectionVisible } = require('pi-gentle-shell-api/bridge');
 
-const RAIL_ID = 'odd-worktree.odd-rail';
+// The section's v2 id, bare: the registry keys it by `(owner, id)` and the owner is the handle's.
+const RAIL_ID = 'odd-rail';
 const SESSION_WORKTREE_CUSTOM_TYPE = 'gentle-pi.session-worktree/v1';
 
 const scratch = [];
@@ -104,36 +112,17 @@ function writeTask(root, name, body, secondsAgo = 0) {
   return file;
 }
 
-// One extension load per test with a shell API that records what the rail registers
-// and what it releases. `modules` is the shell API's own store document, so
-// `{ worktrees: false }` is exactly the Worktrees+ switch a host would have.
+// One extension load per test, over the contract handle the entries declare themselves on. `modules`
+// is the `modules` document the store holds before the load, so `{ worktrees: false }` is exactly the
+// Worktrees+ switch a host would have.
 let loads = 0;
 async function load(options: any = {}) {
   const opts = options !== null && typeof options === 'object' ? options : {};
-  const shellApi = defaultShellApi();
-  const sections = [];
-  const disposers = [];
+  setModuleSwitches(opts.modules);
   const repaints = [];
-  const document = opts.modules === undefined ? undefined : { ...opts.modules };
-  shellApi.api.createStore = () => ({
-    get: (key, fallback) => (key === 'modules' && document !== undefined ? document : fallback),
-    set: () => {},
-    delete: () => {},
-  });
-  shellApi.api.requestRepaint = () => { repaints.push(1); };
-  shellApi.api.registerSection = (section) => {
-    sections.push(section);
-    const disposer = () => {
-      disposers.push(section.id);
-      if (opts.disposerThrows === true) throw new Error('no unregister for you');
-    };
-    return disposer;
-  };
-  globalThis[SHELL_SLOT] = shellApi.api;
-  // A host that publishes no shell API registers nothing (native-shell API T2): the slot is read ONCE,
-  // in the factory, so a case below removes the object to model it and a later publication is
-  // NOT a wake-up path — `noShellApi` is therefore never combined with an expectation of a surface.
-  if (opts.noShellApi === true) delete globalThis[SHELL_SLOT];
+  setRepaintHandler(() => { repaints.push(1); });
+  installSectionVisibilityOverride();
+  setSectionVisible('pi-odd-workspace', RAIL_ID, true);
   return withGhPath('present', async () => {
     process.env.GENTLE_WORKTREE_LIB_DIR = LIB_DIR;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'odd-rail-ext-'));
@@ -159,8 +148,6 @@ async function load(options: any = {}) {
       // A host without the event seam: the rail still registers, and the TTL stays
       // its only refresh.
       if (opts.noEvents !== true) {
-        // The shell API announces its publication on ONE event; a host without the
-        // seam never subscribes, so the fallback below needs it to exist.
         host.events = {
           on: (event, handler) => {
             if (opts.eventsOnThrows === true) throw new Error('no listeners on this host');
@@ -169,15 +156,27 @@ async function load(options: any = {}) {
         };
       }
       mod.default(host);
-      return { mod, host, shellApi, sections, disposers, repaints, commands, tools, hooks, ready, messages };
+      return { mod, host, repaints, commands, tools, hooks, ready, messages };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 }
 
-function sectionOf(loaded) {
-  return loaded.sections.find((section) => section && section.id === RAIL_ID);
+// The repaint seam belongs to the process, not to one load: a case's own handler is dropped when it
+// ends, so the next case starts from "nobody is listening".
+afterEach(() => setRepaintHandler(undefined));
+
+/** The rail as the host reads it: the section that load registered, rendered for this frame. */
+function sectionOf(ctx) {
+  const sections = shellRegistrations().sections(ctx);
+  return sections.find((section) => section.id === RAIL_ID) ?? null;
+}
+
+/** The rows the current frame draws, or none when the section is not registered any more. */
+function rowsOf(ctx) {
+  const section = sectionOf(ctx);
+  return section === null ? [] : section.lines;
 }
 
 // The session the section reads. T4 (odd-rail-session-scope S2-S5): the rail draws
@@ -268,12 +267,13 @@ function noteWrite(loaded, ctx, file) {
   }
 }
 
-// The rows the rail drew, as the host reads them: label, right-hand meta.
-async function waitForRows(section, ctx, count, budgetMs = 20_000) {
+// The rows the rail drew, as the host reads them: label, right-hand meta. Every round is one FRAME —
+// `renderSections` is the host's own read, so a fresh section object per frame is what it hands over.
+async function waitForRows(ctx, count, budgetMs = 20_000) {
   const deadline = Date.now() + budgetMs;
   let rows = [];
   while (Date.now() < deadline) {
-    rows = section.lines(ctx) || [];
+    rows = rowsOf(ctx);
     if (rows.length === count && rows.every((row) => row.label !== 'loading…')) return rows;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -302,46 +302,22 @@ function observeGit(mod) {
   };
 }
 
-const savedShellApi = globalThis[SHELL_SLOT];
-after(() => {
-  if (savedShellApi === undefined) delete globalThis[SHELL_SLOT];
-  else globalThis[SHELL_SLOT] = savedShellApi;
-});
-
 describe('registration (S1, corrected S7)', () => {
   test('the rail is registered with Worktrees+ OFF, titled ODD, right after AGENTS', async () => {
-    const loaded = await load({ modules: { codegraph: true, worktrees: false } });
-    const section = sectionOf(loaded);
+    const loaded = await load({ modules: { worktrees: false } });
+    const repo = makeRepo();
+    const ctx = ctxFor(repo, []);
+    const section = sectionOf(ctx);
     assert.ok(section, 'the ODD rail is a section of its own');
     assert.equal(section.title, 'ODD');
     assert.deepEqual(section.placement, { after: 'agents' });
-    assert.equal(typeof section.lines, 'function', 'the host paints it through `lines`');
+    assert.equal(section.owner, shellRegistrations().owner, 'and it is this package\'s own contribution');
     // Corrected S7: the rail is not one of the Worktrees+ surfaces. With that
     // module off the worktree TOOLS are gone — and the rail is still there, so
     // nothing it registered read `oddModules.worktrees`.
-    assert.deepEqual([...loaded.tools.keys()].sort(), expectedAgentTools(['image_generate', 'video_assets', 'video_compose']),
-      'Worktrees+ off registers no worktree tool: only the image tool, plus the four native CodeGraph tools wherever the CLI is installed');
+    assert.deepEqual([...loaded.tools.keys()].sort(), expectedAgentTools([]),
+      'Worktrees+ off registers no worktree tool');
     assert.ok(loaded.commands.has('odd'), 'and `/odd` is still the command a click dispatches');
-  });
-
-  test('with no shell API nothing is registered, and a publication after the load is picked up by the next load', async () => {
-    const loaded = await load({ noShellApi: true });
-    assert.equal(globalThis[SHELL_SLOT], undefined, 'the slot really is empty');
-    assert.deepEqual(loaded.sections, [], 'nothing is contributed without a shell API');
-    assert.deepEqual(loaded.hooks, [], 'no hook either: the gate observer is gone');
-    assert.deepEqual(loaded.ready, [], 'and no ready announcement is listened to');
-
-    // The plugin publishes afterwards and announces it: this load already read the slot, so
-    // NEITHER the section nor a subscription answers.
-    globalThis[SHELL_SLOT] = loaded.shellApi.api;
-    assert.deepEqual(loaded.sections, [], 'a late publication contributes no section to this load');
-    assert.deepEqual(loaded.ready, [], 'and nothing subscribes to the announcement');
-
-    // The NEXT load is the one that sees the shell API, with the rail it always had.
-    const next = await load();
-    const rail = next.sections.find((section) => section.id === RAIL_ID);
-    assert.ok(rail, 'the published shell API brings the rail');
-    assert.equal(rail.title, 'ODD');
   });
 });
 
@@ -351,8 +327,8 @@ describe('the rows the rail draws (S5, S12, S13)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
-    const rows = await waitForRows(section, ctx, 2);
+    const section = sectionOf(ctx);
+    const rows = await waitForRows(ctx, 2);
     assert.deepEqual(rows.map((row) => [row.label, row.meta]), [['first', 'main'], ['second', 'main']],
       'newest first, each row naming the checkout the click opens');
     assert.equal(typeof rows[0].onClick, 'function', 'a row is clickable');
@@ -370,8 +346,8 @@ describe('the rows the rail draws (S5, S12, S13)', () => {
       }
       const ctx = ctxFor(repo, [worktree], { associated: ['first', 'second'] });
       startSession(loaded, ctx);
-      const section = sectionOf(loaded);
-      const mainOnly = await waitForRows(section, ctx, 2);
+      const section = sectionOf(ctx);
+      const mainOnly = await waitForRows(ctx, 2);
       assert.deepEqual(mainOnly.map((row) => row.meta), ['main', 'main'],
         'a registered worktree with no delta adds no row and no chrome');
       assert.ok(observed.listing().length > 0, 'the grouping ran, so the empty delta is a real answer');
@@ -384,7 +360,7 @@ describe('the rows the rail draws (S5, S12, S13)', () => {
       const again = await load();
       const ctxAgain = ctxFor(repo, [worktree], { associated: ['first', 'second', 'wt-only'] });
       startSession(again, ctxAgain);
-      const rows = await waitForRows(sectionOf(again), ctxAgain, 3);
+      const rows = await waitForRows(ctxAgain, 3);
       const byName = new Map(rows.map((row) => [row.label, row]));
       assert.equal(byName.get('second').meta, 'wt-a', 'the newest copy is the worktree’s');
       assert.equal(byName.get('wt-only').meta, 'wt-a', 'a worktree-only ODD is one row of its own');
@@ -406,11 +382,11 @@ describe('the rows the rail draws (S5, S12, S13)', () => {
     git(repo, ['commit', '-m', 'more']);
     const ctx = ctxFor(repo, [], { associated: ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
+    const section = sectionOf(ctx);
     const deadline = Date.now() + 20_000;
     let rows = [];
     while (Date.now() < deadline) {
-      rows = section.lines(ctx) || [];
+      rows = rowsOf(ctx);
       if (rows.length === 5 && rows[0].label !== 'loading…') break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
@@ -427,8 +403,8 @@ describe('attribution and the click (S6, S9)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
-    const before = await waitForRows(section, ctx, 2);
+    const section = sectionOf(ctx);
+    const before = await waitForRows(ctx, 2);
     assert.deepEqual(before.map((row) => row.label), ['first', 'second'], 'recency, untouched');
 
     // A `write` landing on `second.md`: the record moves it to the front and asks
@@ -436,9 +412,9 @@ describe('attribution and the click (S6, S9)', () => {
     // the forced read, because `lines()` inside the TTL starts no read of its own.
     noteWrite(loaded, ctx, path.join(repo, 'odd', 'tasks', 'second.md'));
     const deadline = Date.now() + 20_000;
-    let rows = section.lines(ctx) || [];
+    let rows = rowsOf(ctx);
     while (Date.now() < deadline) {
-      rows = section.lines(ctx) || [];
+      rows = rowsOf(ctx);
       if (rows[0] && rows[0].label === 'second') break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
@@ -452,8 +428,7 @@ describe('attribution and the click (S6, S9)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
-    const rows = await waitForRows(section, ctx, 2);
+    const rows = await waitForRows(ctx, 2);
     const target = path.join(repo, 'odd', 'tasks', 'first.md');
 
     rows[0].onClick();
@@ -480,11 +455,11 @@ describe('attribution and the click (S6, S9)', () => {
     const spaced = writeTask(repo, 'with space', '# body of with space\n');
     const ctx = ctxFor(repo, [], { associated: ['first', 'second', 'with space'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
+    const section = sectionOf(ctx);
     const deadline = Date.now() + 20_000;
     let rows = [];
     while (Date.now() < deadline) {
-      rows = section.lines(ctx) || [];
+      rows = rowsOf(ctx);
       if (rows.length === 3 && rows[0].label !== 'loading…') break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
@@ -523,15 +498,15 @@ describe('the rail follows its session (S13)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second', 'third'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
-    const first = await waitForRows(section, ctx, 2);
+    const section = sectionOf(ctx);
+    const first = await waitForRows(ctx, 2);
     assert.deepEqual(first.map((row) => row.label), ['first', 'second']);
 
     // A document that exists only NOW: nothing but a reload can list it, because
     // the section's TTL makes `lines()` schedule nothing for another minute.
     writeTask(repo, 'third', '# body of third\n');
     startSession(loaded, ctx);
-    const refreshed = await waitForRows(section, ctx, 3, 3000);
+    const refreshed = await waitForRows(ctx, 3, 3000);
     assert.deepEqual(refreshed.map((row) => row.label), ['third', 'first', 'second'],
       'the new session reads the rail again instead of keeping the old rows');
   });
@@ -541,13 +516,13 @@ describe('the rail follows its session (S13)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second', 'third'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
-    await waitForRows(section, ctx, 2);
+    const section = sectionOf(ctx);
+    await waitForRows(ctx, 2);
 
     writeTask(repo, 'third', '# body of third\n');
     assert.equal(fireEvent(loaded, 'gentle-pi:session-worktree-changed'), 1,
       'the extension listens for the host\u2019s worktree-registration event');
-    const rows = await waitForRows(section, ctx, 3, 3000);
+    const rows = await waitForRows(ctx, 3, 3000);
     assert.deepEqual(rows.map((row) => row.label), ['third', 'first', 'second'],
       'the event asks the section for one read');
   });
@@ -557,9 +532,9 @@ describe('the rail follows its session (S13)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
+    const section = sectionOf(ctx);
     assert.ok(section, 'the rail registers on a host with no event seam');
-    const rows = await waitForRows(section, ctx, 2);
+    const rows = await waitForRows(ctx, 2);
     assert.deepEqual(rows.map((row) => [row.label, row.meta]), [['first', 'main'], ['second', 'main']],
       'and the TTL keeps it fresh on its own');
   });
@@ -569,9 +544,9 @@ describe('the rail follows its session (S13)', () => {
     const repo = makeRepo();
     const ctx = ctxFor(repo, [], { associated: ['first', 'second'] });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
+    const section = sectionOf(ctx);
     assert.ok(section, 'a throwing listener registration costs only the listener');
-    const rows = await waitForRows(section, ctx, 2);
+    const rows = await waitForRows(ctx, 2);
     assert.deepEqual(rows.map((row) => row.label), ['first', 'second']);
   });
 });
@@ -584,13 +559,15 @@ describe('teardown (S6, S9)', () => {
       const repo = makeRepo();
       const ctx = ctxFor(repo, [], { associated: ['first', 'second'] });
       startSession(loaded, ctx);
-      const section = sectionOf(loaded);
-      const rows = await waitForRows(section, ctx, 2);
+      const section = sectionOf(ctx);
+      const rows = await waitForRows(ctx, 2);
       shutdown(loaded, ctx);
-      assert.ok(loaded.disposers.includes(RAIL_ID), 'the shell API’s own unregister ran for the rail');
+      // The contract's own read: a disposed section is no longer in the registry, which is what the
+      // disposer `sections.register` answered does.
+      assert.equal(sectionOf(ctx), null, 'the shell API’s own unregister ran for the rail');
 
       observed.clear();
-      section.lines(ctx);
+      rowsOf(ctx);
       rows[0].onClick();
       noteWrite(loaded, ctx, path.join(repo, 'odd', 'tasks', 'second.md'));
       await offset(40);
@@ -609,12 +586,12 @@ test('T6 round 4: a failed worktree-list refresh never labels an unregistered ch
   writeTask(linked, 'linked-private', '# Never in session scope\n');
   const ctx = ctxFor(linked, [], { associated: ['first', 'second'] });
   startSession(e, ctx);
-  const section = sectionOf(e);
+  const section = sectionOf(ctx);
   const gitLib = e.mod.libModule('worktree/worktree-git.ts');
   const real = gitLib.runArgvAsync;
   let failedRead;
   try {
-    assert.deepEqual((await waitForRows(section, ctx, 2)).map(r => r.label), ['first', 'second']);
+    assert.deepEqual((await waitForRows(ctx, 2)).map(r => r.label), ['first', 'second']);
     gitLib.runArgvAsync = (bin, args, opts) => args.includes('worktree') && args.includes('list')
       ? (failedRead = real(bin, ['worktree', 'list', '--t6-invalid-option'], opts))
       : real(bin, args, opts);
@@ -623,7 +600,7 @@ test('T6 round 4: a failed worktree-list refresh never labels an unregistered ch
     assert.ok(failedRead, 'the forced refresh reached its Git read');
     assert.notEqual((await failedRead).status, 0);
     await new Promise(resolve => setImmediate(resolve));
-    assert.ok(!(section.lines(ctx) || []).some(r => r.label === 'linked-private'));
+    assert.ok(!(rowsOf(ctx)).some(r => r.label === 'linked-private'));
   } finally {
     gitLib.runArgvAsync = real;
     shutdown(e, ctx);
@@ -664,7 +641,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
     // The disk holds two documents; the session is associated with none of them.
     const ctx = ctxFor(repo, []);
     startSession(loaded, ctx);
-    const rows = await waitForRows(sectionOf(loaded), ctx, 1);
+    const rows = await waitForRows(ctx, 1);
     assert.deepEqual(rows, [{ label: 'no ODD associated', tone: 'dim' }],
       'the same dim line the GITHUB section draws when it has nothing');
     assert.equal('onClick' in rows[0], false, 'and it is inert');
@@ -678,7 +655,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
       'the fixture really carries no persisted touch: the history is the only evidence');
     const ctx = ctxFor(repo, [], { branchEntries: branch });
     startSession(loaded, ctx);
-    const rows = await waitForRows(sectionOf(loaded), ctx, 1);
+    const rows = await waitForRows(ctx, 1);
     assert.deepEqual(rows.map((row) => [row.label, row.meta]), [['second', 'main']],
       'only the ODD that session worked on, not the one it never touched');
   });
@@ -690,7 +667,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
       branchEntries: [...editHistory(repo, 'first'), ...editHistory(repo, 'second', true)],
     });
     startSession(loaded, ctx);
-    const rows = await waitForRows(sectionOf(loaded), ctx, 1);
+    const rows = await waitForRows(ctx, 1);
     assert.deepEqual(rows.map((row) => row.label), ['first'], 'a write that never landed is no association');
   });
 
@@ -701,7 +678,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
     // not contain it — that is the whole difference `getBranch()` makes.
     const ctx = ctxFor(repo, [], { branchEntries: [], entries: editHistory(repo, 'second') });
     startSession(loaded, ctx);
-    const rows = await waitForRows(sectionOf(loaded), ctx, 1);
+    const rows = await waitForRows(ctx, 1);
     assert.deepEqual(rows, [{ label: 'no ODD associated', tone: 'dim' }],
       'the branch the session is not on never claims an ODD');
   });
@@ -732,7 +709,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
     ];
     const ctx = ctxFor(repo, [], { branchEntries: branch });
     startSession(loaded, ctx);
-    const rows = await waitForRows(sectionOf(loaded), ctx, 2);
+    const rows = await waitForRows(ctx, 2);
     assert.deepEqual(rows.map((row) => row.label).sort(), ['fourth', 'third'],
       'the parent reads its own history: both the report and the task’s Spec line');
   });
@@ -749,7 +726,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
     };
     const ctx = ctxFor(repo, [], { branchEntries: [touch] });
     startSession(loaded, { ...ctx, sessionManager: { ...ctx.sessionManager, getEntries: () => [] } });
-    const rows = await waitForRows(sectionOf(loaded), ctx, 1);
+    const rows = await waitForRows(ctx, 1);
     assert.deepEqual(rows.map((row) => row.label), ['second'],
       'resuming reads the branch, not the append-only list');
   });
@@ -760,8 +737,8 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
     const branch = editHistory(repo, 'first');
     const ctx = ctxFor(repo, [], { branchEntries: branch });
     startSession(loaded, ctx);
-    const section = sectionOf(loaded);
-    const before = await waitForRows(section, ctx, 1);
+    const section = sectionOf(ctx);
+    const before = await waitForRows(ctx, 1);
     assert.deepEqual(before.map((row) => row.label), ['first']);
 
     // The subagent's ODD did not exist when the rail read: only a forced refresh
@@ -776,7 +753,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
       if (event !== 'message_end') continue;
       await handler({ message: { role: 'custom', customType: 'gentle-agents.result', content: 'x' } }, laterCtx);
     }
-    const rows = await waitForRows(section, ctx, 2, 3000);
+    const rows = await waitForRows(ctx, 2, 3000);
     assert.deepEqual(rows.map((row) => row.label), ['third', 'first'],
       'the report’s ODD appeared, which only a forced read can do');
   });
@@ -791,7 +768,7 @@ describe('the rail is scoped to the session’s association (S1-S5)', () => {
       branchEntries: editHistory(repo, 'first'),
     });
     startSession(loaded, ctx);
-    const rows = await waitForRows(sectionOf(loaded), ctx, 1);
+    const rows = await waitForRows(ctx, 1);
     assert.deepEqual(rows.map((row) => row.label), ['first']);
     assert.equal(rows.some((row) => row.label === 'abandoned-only'), false,
       'a registration the session abandoned never keeps its documents in scope');
