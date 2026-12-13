@@ -35,7 +35,9 @@ npm run build
 npm test
 
 # The tarball must carry dist and nothing from reference/ or odd/.
-listing=$(npm pack --dry-run --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const f=JSON.parse(s)[0].files.map(x=>x.path);console.log(f.join('\n'))})")
+# `prepack` runs the build, which prints its own one-line summary to stdout BEFORE the JSON
+# array: parse from the first `[` instead of from byte 0, or the preflight dies on its own tooling.
+listing=$(npm pack --dry-run --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const at=s.indexOf('[');const f=JSON.parse(s.slice(at))[0].files.map(x=>x.path);console.log(f.join('\n'))})")
 grep -q '^dist/' <<<"$listing" || fail "npm pack lists no dist/ files"
 if grep -E '^(reference|odd|docs|tests|scripts)/' <<<"$listing"; then fail "npm pack ships a path that must stay out of the tarball"; fi
 
