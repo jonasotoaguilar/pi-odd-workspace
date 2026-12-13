@@ -12,7 +12,7 @@ turns the optional halves on and off.
 pi install npm:pi-odd-workspace
 ```
 
-Requires Node `^22.19.0 || >=23.6.0` and `pi-gentle-shell-api@0.1.0`, which ships as the single runtime dependency.
+Requires Node `^22.19.0 || >=23.6.0` and `pi-gentle-shell-api@0.2.0`, which ships as the single runtime dependency.
 
 ## What it adds
 
