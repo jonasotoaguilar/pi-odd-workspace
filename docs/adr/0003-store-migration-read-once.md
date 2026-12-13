@@ -3,7 +3,7 @@ title: 0003 — The previous store document is never read
 owner: jonasotoaguilar
 sources:
   - lib/extension-support/shell-contract.ts
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 

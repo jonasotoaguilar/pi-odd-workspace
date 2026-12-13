@@ -1,7 +1,11 @@
 {
 	"name": "pi-odd-workspace",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Worktree, warp, files, comments, workflow and identity tools for Pi.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/jonasotoaguilar/pi-odd-workspace.git"
+	},
 	"license": "MIT",
 	"private": false,
 	"engines": {

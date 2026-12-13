@@ -5,7 +5,7 @@ sources:
   - extensions/**
   - lib/**
   - package.json
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 
@@ -50,6 +50,6 @@ TBD (owner: jonasotoaguilar). No number is invented here.
 
 | Risk | Mitigation |
 | --- | --- |
-| The contract cannot express a host-page placement | Recorded in [known gaps](operations/known-gaps.md); the page falls to the end. |
-| The store path moved | Read-once compatibility, [ADR 0003](adr/0003-store-migration-read-once.md). |
-| The suite is not green | [known gaps](operations/known-gaps.md) names every failing family. |
+| The contract cannot express a `diff` → `file` selection carry-over, and it has no `store.delete` | Recorded in [known gaps](operations/known-gaps.md). |
+| The store path moved | Nothing reads the old document: a user upgrading from the bridge re-picks the switches and re-enters their name once, [ADR 0003](adr/0003-store-migration-read-once.md). |
+| The suite is not green | It is: CI runs typecheck, build, test and the pack check on Node 22.x and 24.x, and [known gaps](operations/known-gaps.md) records what the suite cannot promise. |

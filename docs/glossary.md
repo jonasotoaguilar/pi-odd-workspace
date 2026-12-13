@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - lib/extension-support/shell-contract.ts
   - docs/features
-verified: 9a85942
+verified: 650cd14
 status: current
 ---
 

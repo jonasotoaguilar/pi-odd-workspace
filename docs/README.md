@@ -15,15 +15,15 @@ through `pi-gentle-shell-api`.
 | --- | --- |
 | [tools-page](features/tools-page/README.md) | The `Tools` page: `Worktrees+` and `Comments+`, and the store behind them. |
 | [odd-sidebar](features/odd-sidebar/README.md) | The ODD rail as a contract section, placed after `agents`. |
-| [store](features/store/README.md) | One document per owner, and the read-once compatibility with the previous file. |
+| [store](features/store/README.md) | One document per owner; the previous bridge's file is never read. |
 
 ## Decisions
 
 | ADR | Status | Decision |
 | --- | --- | --- |
-| [0001](adr/0001-one-package-seven-entries.md) | accepted | One package, seven entries, no core entry. |
+| [0001](adr/0001-one-package-seven-entries.md) | accepted | One package, nine entries, no core entry. |
 | [0002](adr/0002-consume-shell-api-by-declaration.md) | accepted | Consume the shell API by declaring the owner once. |
-| [0003](adr/0003-store-migration-read-once.md) | accepted | Read the previous store document once, never rewrite it. |
+| [0003](adr/0003-store-migration-read-once.md) | accepted | The previous bridge's store document is never read. |
 
 ## Operations
 
