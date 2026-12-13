@@ -37,6 +37,6 @@
 		"gentle-shell"
 	],
 	"dependencies": {
-		"pi-gentle-shell-api": "0.2.0"
+		"pi-gentle-shell-api": "0.3.0"
 	}
 }
